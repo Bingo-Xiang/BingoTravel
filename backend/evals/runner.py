@@ -122,11 +122,15 @@ def run_cases(client, cases, start, repeat, replay_mode):
     return runs
 
 
+def percentile95(values):
+    return sorted(values)[math.ceil(len(values) * 0.95) - 1] if values else None
+
+
 def stats(runs):
-    timings = sorted(sample["ms"] for row in runs for sample in row["samples"])
+    timings = [sample["ms"] for row in runs for sample in row["samples"]]
     return {"passed": sum(row["passed"] for row in runs), "total": len(runs),
             "p50_ms": round(median(timings), 2),
-            "p95_ms": timings[math.ceil(len(timings) * 0.95) - 1]}
+            "p95_ms": percentile95(timings)}
 
 
 def markdown(report, previous=None):

@@ -11,6 +11,7 @@ from fastmcp.client.transports import StdioTransport
 
 from ..config import get_settings
 from ..models.schemas import Attraction, Hotel, Location, WeatherInfo
+from ..trip_trace import span
 
 
 class TravelToolError(RuntimeError):
@@ -77,12 +78,14 @@ class AmapTripTools:
 
     async def _call(self, tool, arguments):
         try:
-            async with self.client() as client:
-                result = await client.call_tool(tool, arguments)
-            data = result.data if result.data is not None else result.structured_content
-            if data is None and result.content:
-                data = getattr(result.content[0], "text", None)
-            return json.loads(data) if isinstance(data, str) else data
+            keys = ("city", "keywords", "citylimit", "id")
+            with span("tool", tool, {key: arguments[key] for key in keys if key in arguments}):
+                async with self.client() as client:
+                    result = await client.call_tool(tool, arguments)
+                data = result.data if result.data is not None else result.structured_content
+                if data is None and result.content:
+                    data = getattr(result.content[0], "text", None)
+                return json.loads(data) if isinstance(data, str) else data
         except Exception as error:
             raise TravelToolError("map service call failed") from error
 

@@ -6,6 +6,7 @@ import os
 from openai import AsyncOpenAI, OpenAIError
 
 from ..config import get_settings
+from ..trip_trace import span
 
 
 PROMPTS = {
@@ -44,13 +45,19 @@ class TravelModel:
                 timeout=float(os.getenv("LLM_TIMEOUT", "60")),
                 max_retries=0,
             ) as client:
-                response = await client.chat.completions.create(
-                    model=os.getenv("LLM_MODEL_ID") or settings.openai_model,
-                    messages=[
-                        {"role": "system", "content": PROMPTS[task]},
-                        {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
-                    ],
-                )
+                with span("model", task) as event:
+                    response = await client.chat.completions.create(
+                        model=os.getenv("LLM_MODEL_ID") or settings.openai_model,
+                        messages=[
+                            {"role": "system", "content": PROMPTS[task]},
+                            {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+                        ],
+                    )
+                    if event is not None and response.usage:
+                        event.attributes.update(
+                            input_tokens=response.usage.prompt_tokens,
+                            output_tokens=response.usage.completion_tokens,
+                        )
         except (OpenAIError, ValueError) as error:
             raise TravelModelError("planning model call failed") from error
         if not response.choices:

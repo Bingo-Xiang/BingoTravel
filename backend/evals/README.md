@@ -1,5 +1,32 @@
 # 行程评测
 
+## 执行轨迹、真实模型与并发压测
+
+以下命令从 `backend` 运行。报告和逐步轨迹保存在被 Git 忽略的 `.eval-results`。
+
+**执行轨迹基准。** 新增 8 个用例。4 个只依赖模拟高德和规划模型，另外 4 个需要用独立的 `RAG_EVAL_DATABASE_URL` 连接 pgvector。完整测试走 FastAPI 正常接口和真实检索。报告逐项检查 POI 搜索参数、坐标来源、并行与前置依赖、非法请求零调用、含干扰资料的 Top 5、临时公告覆盖、局部修复、超时恢复与规则冲突。每个用例的所有断言通过才计为通过。
+
+```powershell
+python -m evals.agent_benchmark --output ../.eval-results/agent-benchmark.json --markdown ../.eval-results/agent-benchmark.md
+python -m evals.agent_benchmark --tools-only
+```
+
+**真实模型 A/B。** 在同一批用例上交替测试 RAG 开关，固定地图输入和知识版本。可重复传入 `--case` 来限制用例和调用量。结果记录模型调用次数、提供方实际返回的输入输出 Token，以及有用量数据的调用数。该模式会使用模型 API。轨迹记录工具参数、阶段状态、耗时和检索来源 ID。模型输出、Prompt 和凭据均留在业务链路内。
+
+```powershell
+python -m evals.rag_runner --live-model --case special-closure --case reservation-notice --output ../.eval-results/rag-live-benchmark.json --markdown ../.eval-results/rag-live-benchmark.md
+```
+
+**HTTP 并发压测。** 在测试服务启动前设置 `TRIP_TIMING_ENABLED=true`，可通过 `Server-Timing` 读取各节点时间。每档并发先预热，再发送同一组城市和行程长度的请求。报告采集 P50/P95、吞吐、超时、网络错误、HTTP 错误和业务失败。业务成功要求响应包含正确日期、可核验的非空景点计划以及无重复或已闭馆景点。服务器阶段的 P95 使用实际出现该阶段的请求报告样本数，阶段时间可因并行而重叠。
+
+```powershell
+python -m evals.http_benchmark --base-url http://127.0.0.1:8000 --start-date 2026-12-15 --label current --concurrency 1 5 --requests 20 --warmup 2 --output ../.eval-results/http-benchmark.json --markdown ../.eval-results/http-benchmark.md
+```
+
+使用实际有效的出行日期。比较不同版本时固定模型、语料、运行环境、并发、请求数和预热条件。每档的请求数为 `--requests` 加 `--warmup`。调用真实服务前根据模型和地图配额选择测试规模。
+
+## 兼容性回归
+
 24 条独立场馆规则用例和 RAG 开关对照方式见[场馆 RAG](../knowledge/README.md#对照评测)。
 
 | 版本标签 | 真实 API 的离线回放通过数 |

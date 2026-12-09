@@ -8,6 +8,7 @@ from typing import Literal
 
 from ..config import get_settings
 from ..models.schemas import VenueCitation, VenueNotice
+from ..trip_trace import span
 from .embeddings import LocalEmbeddings
 from .models import KnowledgeSource, SearchHit, normalized
 from .store import KnowledgeStore
@@ -87,7 +88,13 @@ class VenueRag:
         self.store = store
 
     async def lookup(self, request, dates, attractions):
-        return await asyncio.to_thread(self._lookup, request, dates, attractions)
+        with span("retrieval", "venue_rules") as event:
+            result = await asyncio.to_thread(self._lookup, request, dates, attractions)
+            if event is not None:
+                event.attributes["source_ids"] = {
+                    poi_id: [hit.source.id for hit in hits] for poi_id, hits in result.hits.items()
+                }
+            return result
 
     def _lookup(self, request, dates, attractions):
         result = TripKnowledge()

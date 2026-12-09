@@ -2,20 +2,27 @@
 
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 
 from ...agents.trip_planner_agent import get_trip_planner_agent
 from ...config import get_settings
 from ...models.schemas import TripPlanResponse, TripRequest
+from ...trip_trace import capture_trace
 
 router = APIRouter(prefix="/trip", tags=["旅行规划"])
 logger = logging.getLogger(__name__)
 
 
 @router.post("/plan", response_model=TripPlanResponse, summary="生成旅行计划")
-async def plan_trip(request: TripRequest):
+async def plan_trip(request: TripRequest, response: Response):
     try:
-        plan = await get_trip_planner_agent().plan_trip(request)
+        planner = get_trip_planner_agent()
+        if get_settings().trip_timing_enabled:
+            with capture_trace() as trace:
+                plan = await planner.plan_trip(request)
+            response.headers["Server-Timing"] = trace.server_timing()
+        else:
+            plan = await planner.plan_trip(request)
     except Exception as error:
         logger.error("Trip planning failed (%s)", type(error).__name__)
         raise HTTPException(status_code=500, detail="行程生成失败，请稍后重试") from error

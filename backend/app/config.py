@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     rag_enabled: bool = False
     rag_database_url: str = ""
     rag_cache_dir: Path = BACKEND_ROOT / ".rag-cache"
+    trip_timing_enabled: bool = False
 
     @field_validator("debug", mode="before")
     @classmethod

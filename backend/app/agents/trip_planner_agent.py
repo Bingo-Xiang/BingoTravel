@@ -14,6 +14,7 @@ from ..models.schemas import Attraction, Budget, DayPlan, Hotel, Meal, TripPlan,
 from ..rag.service import TripKnowledge, get_venue_rag
 from ..services.llm_service import TravelModel, TravelModelError
 from ..services.trip_tools import AmapTripTools
+from ..trip_trace import traced_node
 from .trip_roles import attraction_search, hotel_search, model_json, weather_lookup
 
 logger = logging.getLogger(__name__)
@@ -77,14 +78,15 @@ class LangGraphTripPlanner:
         self.model = model
         self.rag = rag
         graph = StateGraph(TripState)
-        graph.add_node("search_attractions", self._attractions)
-        graph.add_node("lookup_weather", self._weather)
-        graph.add_node("search_hotels", self._hotels)
-        graph.add_node("retrieve_venue_rules", self._retrieve_venue_rules)
-        graph.add_node("plan", self._plan)
-        graph.add_node("review", self._review)
-        graph.add_node("repair", self._repair)
-        graph.add_node("finish", self._finish)
+        nodes = {
+            "search_attractions": self._attractions, "lookup_weather": self._weather,
+            "search_hotels": self._hotels, "retrieve_venue_rules": self._retrieve_venue_rules,
+            "plan": self._plan, "review": self._review, "finish": self._finish,
+        }
+        for name, node in nodes.items():
+            graph.add_node(name, traced_node(name, node))
+        graph.add_node("repair", traced_node("repair", self._repair,
+                                            lambda state: {"dates": list(state["problems"])}))
         lookups = ["search_attractions", "lookup_weather", "search_hotels"]
         for node in lookups:
             graph.add_edge(START, node)
