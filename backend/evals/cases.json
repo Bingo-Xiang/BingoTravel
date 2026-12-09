@@ -1,0 +1,14 @@
+[
+  {"id":"shanghai-two-days","city":"上海","checks":["dates","grounded","unique","budget","has_attractions","has_hotel"]},
+  {"id":"beijing-one-day","city":"北京","days":1,"checks":["dates","grounded","unique","budget","has_attractions"]},
+  {"id":"hangzhou-three-days","city":"杭州","days":3,"checks":["dates","grounded","unique","budget","has_attractions"]},
+  {"id":"preferred-museums","city":"上海","preferences":["博物馆"],"checks":["dates","grounded","has_attractions","has_hotel"]},
+  {"id":"reversed-dates","city":"上海","scenario":"reversed_dates","status":422,"checks":[]},
+  {"id":"outside-weather-window","city":"北京","scenario":"weather_partial","checks":["dates","grounded","partial_weather","has_attractions"]},
+  {"id":"weather-timeout","city":"杭州","scenario":"weather_timeout","checks":["dates","grounded","no_weather","has_attractions"]},
+  {"id":"hotel-empty","city":"上海","scenario":"hotel_empty","checks":["dates","grounded","no_hotel","has_attractions"]},
+  {"id":"no-poi","city":"北京","scenario":"poi_empty","checks":["dates","grounded","no_attractions"]},
+  {"id":"planner-invalid","city":"上海","scenario":"invalid_draft","checks":["dates","grounded","unique","budget","has_attractions"]},
+  {"id":"planner-unknown-poi","city":"杭州","scenario":"unknown_poi","checks":["dates","grounded","unique","budget","has_attractions"]},
+  {"id":"planner-duplicate-poi","city":"上海","scenario":"duplicate_poi","checks":["dates","grounded","unique","budget","has_attractions"]}
+]
