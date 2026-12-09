@@ -2,6 +2,7 @@
 hello-agents[protocols]>=0.2.4,<=0.2.9
 
 langgraph==1.2.25
+openai>=1.0,<3
 
 # FastAPI和相关依赖
 fastapi>=0.115.0
@@ -23,7 +24,7 @@ python-multipart>=0.0.9
 loguru>=0.7.0
 
 # MCP相关
-fastmcp>=2.0.0
+fastmcp==2.14.7
 uv>=0.8.0
 
 # 其他工具

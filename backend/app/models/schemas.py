@@ -1,7 +1,7 @@
 """数据模型定义"""
 
 from datetime import date
-from typing import List, Optional, Union
+from typing import List, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -145,8 +145,8 @@ class WeatherInfo(BaseModel):
     date: str = Field(..., description="日期 YYYY-MM-DD")
     day_weather: str = Field(default="", description="白天天气")
     night_weather: str = Field(default="", description="夜间天气")
-    day_temp: Union[int, str] = Field(default=0, description="白天温度")
-    night_temp: Union[int, str] = Field(default=0, description="夜间温度")
+    day_temp: Optional[int] = Field(default=None, description="白天温度")
+    night_temp: Optional[int] = Field(default=None, description="夜间温度")
     wind_direction: str = Field(default="", description="风向")
     wind_power: str = Field(default="", description="风力")
 
@@ -160,7 +160,7 @@ class WeatherInfo(BaseModel):
             try:
                 return int(v)
             except ValueError:
-                return 0
+                return None
         return v
 
 
@@ -182,6 +182,7 @@ class TripPlan(BaseModel):
     weather_info: List[WeatherInfo] = Field(default_factory=list, description="天气信息")
     overall_suggestions: str = Field(..., description="总体建议")
     budget: Optional[Budget] = Field(default=None, description="预算信息")
+    warnings: List[str] = Field(default_factory=list, description="待确认事项")
 
 
 class TripPlanResponse(BaseModel):

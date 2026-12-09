@@ -48,6 +48,8 @@ def score(response, case, payload, replay):
     if expected != 200:
         return {"http_status": True}
     body = response.json()
+    if not isinstance(body, dict):
+        return {"http_status": True, "response_contract": False}
     plan = body.get("data")
     if not body.get("success") or not isinstance(plan, dict):
         return {"http_status": True, "response_contract": False}
@@ -111,7 +113,7 @@ def run_cases(client, cases, start, repeat, replay_mode):
                 elapsed = (perf_counter() - started) * 1000
                 checks = score(response, case, payload, fixture)
                 status = response.status_code
-            except (httpx.RequestError, ValueError, TypeError):
+            except (httpx.RequestError, ValueError, TypeError, AttributeError):
                 elapsed, status, checks = (perf_counter() - started) * 1000, None, {"response_contract": False}
             samples.append({"ms": round(elapsed, 2), "status": status, "checks": checks,
                             "passed": all(checks.values())})
@@ -161,7 +163,7 @@ def main():
         parser.error("--repeat must be positive")
     replay_mode = not args.base_url
     start = args.start_date or (date(2026, 12, 14) if replay_mode else date.today() + timedelta(days=1))
-    data = DATASET.read_bytes()
+    data = DATASET.read_text(encoding="utf-8").encode("utf-8")
     cases = [case for case in json.loads(data)
              if replay_mode or case.get("scenario") not in FAULT_CASES]
     settings = {"mode": "offline-replay" if replay_mode else "live-http",

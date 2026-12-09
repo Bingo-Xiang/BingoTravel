@@ -78,6 +78,12 @@
                   <span class="info-label">💡 建议:</span>
                   <span class="info-value">{{ tripPlan.overall_suggestions }}</span>
                 </div>
+                <a-alert
+                  v-if="tripPlan.warnings?.length"
+                  type="warning"
+                  show-icon
+                  :message="tripPlan.warnings.join('；')"
+                />
               </div>
             </a-card>
 
@@ -267,14 +273,18 @@
                   <span class="weather-icon">☀️</span>
                   <div>
                     <div class="weather-label">白天</div>
-                    <div class="weather-value">{{ item.day_weather }} {{ item.day_temp }}°C</div>
+                    <div class="weather-value">
+                      {{ item.day_weather }}<span v-if="item.day_temp != null"> {{ item.day_temp }}°C</span>
+                    </div>
                   </div>
                 </div>
                 <div class="weather-info-row">
                   <span class="weather-icon">🌙</span>
                   <div>
                     <div class="weather-label">夜间</div>
-                    <div class="weather-value">{{ item.night_weather }} {{ item.night_temp }}°C</div>
+                    <div class="weather-value">
+                      {{ item.night_weather }}<span v-if="item.night_temp != null"> {{ item.night_temp }}°C</span>
+                    </div>
                   </div>
                 </div>
                 <div class="weather-wind">
