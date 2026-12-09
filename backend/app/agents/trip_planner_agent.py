@@ -1,17 +1,22 @@
 """LangGraph orchestration with parallel lookups and bounded plan repair."""
 
+import asyncio
 from collections import Counter
 from datetime import date, timedelta
 from functools import lru_cache
+import logging
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field, ValidationError
 
-from ..models.schemas import Attraction, Budget, DayPlan, Hotel, Meal, TripPlan, TripRequest, WeatherInfo
+from ..models.schemas import Attraction, Budget, DayPlan, Hotel, Meal, TripPlan, TripRequest, VenueNotice, WeatherInfo
+from ..rag.service import TripKnowledge, get_venue_rag
 from ..services.llm_service import TravelModel, TravelModelError
 from ..services.trip_tools import AmapTripTools
 from .trip_roles import attraction_search, hotel_search, model_json, weather_lookup
+
+logger = logging.getLogger(__name__)
 
 
 class PlannedDay(BaseModel):
@@ -33,13 +38,14 @@ class TripState(TypedDict, total=False):
     attraction_notice: str
     hotel_notice: str
     weather_notice: str
+    knowledge: TripKnowledge | None
     draft: list[PlannedDay]
     accepted: dict[str, PlannedDay]
     problems: dict[str, str]
     plan: TripPlan
 
 
-def review_draft(draft, dates, attractions, hotels, reserved=()):
+def review_draft(draft, dates, attractions, hotels, reserved=(), knowledge=None):
     counts = Counter(day.date for day in draft)
     by_date = {day.date: day for day in draft}
     used = set(reserved)
@@ -52,9 +58,12 @@ def review_draft(draft, dates, attractions, hotels, reserved=()):
         picks = set(row.poi_ids)
         if picks.difference(attractions) or (row.hotel_id is not None and row.hotel_id not in hotels):
             errors[day] = "使用了不在候选集中的地点"
+        elif knowledge and any(not knowledge.available(day, poi_id) for poi_id in picks):
+            errors[day] = "有候选场馆在该日闭馆，应使用其他可安排的景点"
         elif len(picks) != len(row.poi_ids) or picks.intersection(used):
             errors[day] = "景点重复"
-        elif not picks and set(attractions).difference(used):
+        elif not picks and any(poi_id not in used and (knowledge is None or knowledge.available(day, poi_id))
+                               for poi_id in attractions):
             errors[day] = "候选可用但当天未安排景点"
         else:
             valid[day] = row
@@ -63,13 +72,15 @@ def review_draft(draft, dates, attractions, hotels, reserved=()):
 
 
 class LangGraphTripPlanner:
-    def __init__(self, tools, model):
+    def __init__(self, tools, model, rag=None):
         self.tools = tools
         self.model = model
+        self.rag = rag
         graph = StateGraph(TripState)
         graph.add_node("search_attractions", self._attractions)
         graph.add_node("lookup_weather", self._weather)
         graph.add_node("search_hotels", self._hotels)
+        graph.add_node("retrieve_venue_rules", self._retrieve_venue_rules)
         graph.add_node("plan", self._plan)
         graph.add_node("review", self._review)
         graph.add_node("repair", self._repair)
@@ -77,7 +88,8 @@ class LangGraphTripPlanner:
         lookups = ["search_attractions", "lookup_weather", "search_hotels"]
         for node in lookups:
             graph.add_edge(START, node)
-        graph.add_edge(lookups, "plan")
+        graph.add_edge("search_attractions", "retrieve_venue_rules")
+        graph.add_edge(["retrieve_venue_rules", "lookup_weather", "search_hotels"], "plan")
         graph.add_edge("plan", "review")
         graph.add_conditional_edges("review", self._next, {"repair": "repair", "finish": "finish"})
         graph.add_edge("repair", "finish")
@@ -101,6 +113,18 @@ class LangGraphTripPlanner:
         hotels, notice = await hotel_search(self.tools, state["request"])
         return {"hotels": hotels, "hotel_notice": notice}
 
+    async def _retrieve_venue_rules(self, state):
+        if self.rag is None:
+            return {"knowledge": None}
+        try:
+            knowledge = await asyncio.wait_for(
+                self.rag.lookup(state["request"], state["dates"], state["attractions"]), timeout=12,
+            )
+        except Exception as error:
+            logger.warning("Venue knowledge unavailable (%s)", type(error).__name__)
+            knowledge = TripKnowledge(unavailable=True)
+        return {"knowledge": knowledge}
+
     async def _draft(self, task, state, dates, reserved=(), feedback=None):
         if not state["attractions"] and not state["hotels"]:
             return [PlannedDay(date=day) for day in dates]
@@ -119,6 +143,9 @@ class LangGraphTripPlanner:
             "weather": [weather.model_dump() for weather in state["weather"] if weather.date in dates],
             "feedback": feedback or {},
         }
+        if knowledge := state["knowledge"]:
+            context["venue_rules"] = knowledge.context(dates, reserved)
+            context["venue_evidence"] = knowledge.context_snippets(reserved)
         try:
             return Draft.model_validate(model_json(await self.model.complete(task, context))).days
         except (TravelModelError, ValidationError, ValueError, TimeoutError):
@@ -131,6 +158,7 @@ class LangGraphTripPlanner:
     def _review(state):
         accepted, problems = review_draft(
             state["draft"], state["dates"], state["attractions"], state["hotels"],
+            knowledge=state["knowledge"],
         )
         return {"accepted": accepted, "problems": problems}
 
@@ -142,19 +170,23 @@ class LangGraphTripPlanner:
         dates = list(state["problems"])
         reserved = {poi_id for row in state["accepted"].values() for poi_id in row.poi_ids}
         draft = await self._draft("repair", state, dates, reserved, state["problems"])
-        accepted, problems = review_draft(draft, dates, state["attractions"], state["hotels"], reserved)
+        accepted, problems = review_draft(
+            draft, dates, state["attractions"], state["hotels"], reserved, state["knowledge"],
+        )
         return {"accepted": {**state["accepted"], **accepted}, "problems": problems}
 
     @staticmethod
     def _finish(state):
         request = state["request"]
+        knowledge = state["knowledge"]
         days = []
         used = {poi_id for row in state["accepted"].values() for poi_id in row.poi_ids}
         fallback_hotel = next(iter(state["hotels"].values()), None)
         for index, day in enumerate(state["dates"]):
             row = state["accepted"].get(day)
             if row is None:
-                ids = [poi_id for poi_id in state["attractions"] if poi_id not in used][:2]
+                ids = [poi_id for poi_id in state["attractions"]
+                       if poi_id not in used and (knowledge is None or knowledge.available(day, poi_id))][:2]
                 used.update(ids)
                 row = PlannedDay(date=day, poi_ids=ids)
             places = [state["attractions"][poi_id] for poi_id in row.poi_ids]
@@ -174,9 +206,31 @@ class LangGraphTripPlanner:
         notices = [state[key] for key in ("attraction_notice", "weather_notice", "hotel_notice") if state[key]]
         if state["problems"]:
             notices.append("部分日期已按可核验的候选地点补排")
+        venue_notices = []
+        citations = []
+        if knowledge is not None:
+            if knowledge.unavailable:
+                notices.append("场馆规则知识库暂不可用，开放与预约情况待确认")
+            planned = {(row.date, poi_id) for row in days for poi_id in (place.poi_id for place in row.attractions)}
+            closed = {(row.date, poi_id) for row in state["draft"] for poi_id in row.poi_ids
+                      if not knowledge.available(row.date, poi_id)}
+            for day, poi_id in sorted(planned | closed):
+                evidence = knowledge.days.get((day, poi_id))
+                if evidence:
+                    venue_notices.extend(note for note in evidence.notes
+                                         if (day, poi_id) in planned or note.kind == "closed")
+                if (day, poi_id) in planned and (not evidence or evidence.status == "unknown"):
+                    if not evidence or not any(note.kind == "uncertain" for note in evidence.notes):
+                        venue_notices.append(VenueNotice(
+                            date=day, poi_id=poi_id, venue_name=state["attractions"][poi_id].name, kind="uncertain",
+                            message="当前资料无法确认该日开放情况，请查看场馆最新公告。",
+                        ))
+            used_sources = {source_id for note in venue_notices for source_id in note.source_ids}
+            citations = [knowledge.sources[source_id] for source_id in sorted(used_sources)]
         return {"plan": TripPlan(
             city=request.city, start_date=request.start_date, end_date=request.end_date,
             days=days, weather_info=state["weather"], warnings=notices,
+            venue_notices=venue_notices, sources=citations,
             overall_suggestions="预算汇总已知费用和交通估算，门票、住宿和餐饮请以实际价格为准。",
             budget=Budget(total_attractions=known_tickets, total_hotels=known_hotels,
                           total_transportation=transport, total=known_tickets + known_hotels + transport),
@@ -185,4 +239,4 @@ class LangGraphTripPlanner:
 
 @lru_cache(maxsize=1)
 def get_trip_planner_agent():
-    return LangGraphTripPlanner(AmapTripTools(), TravelModel())
+    return LangGraphTripPlanner(AmapTripTools(), TravelModel(), get_venue_rag())

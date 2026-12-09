@@ -1,7 +1,7 @@
 """数据模型定义"""
 
 from datetime import date
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -173,6 +173,27 @@ class Budget(BaseModel):
     total: int = Field(default=0, description="总费用")
 
 
+class VenueCitation(BaseModel):
+    id: str
+    venue_id: str
+    venue_name: str
+    title: str
+    url: str
+    reviewed_on: date
+    revision: str
+    valid_from: date
+    valid_until: date
+
+
+class VenueNotice(BaseModel):
+    date: str
+    poi_id: str
+    venue_name: str
+    kind: Literal["closed", "open", "reservation", "advisory", "uncertain"]
+    message: str
+    source_ids: list[str] = Field(default_factory=list)
+
+
 class TripPlan(BaseModel):
     """旅行计划"""
     city: str = Field(..., description="目的地城市")
@@ -183,6 +204,8 @@ class TripPlan(BaseModel):
     overall_suggestions: str = Field(..., description="总体建议")
     budget: Optional[Budget] = Field(default=None, description="预算信息")
     warnings: List[str] = Field(default_factory=list, description="待确认事项")
+    venue_notices: list[VenueNotice] = Field(default_factory=list, description="场馆参观规则与证据")
+    sources: list[VenueCitation] = Field(default_factory=list, description="引用的场馆资料")
 
 
 class TripPlanResponse(BaseModel):

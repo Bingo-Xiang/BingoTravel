@@ -1,0 +1,352 @@
+[
+  {
+    "id": "shm-east",
+    "city": "上海",
+    "venue_id": "shm-east",
+    "venue_name": "上海博物馆东馆",
+    "aliases": [
+      "上海博物馆（东馆）",
+      "上海博物馆(东馆)",
+      "上博东馆"
+    ],
+    "title": "东馆参观须知",
+    "url": "https://www.shanghaimuseum.cn/mu/frontend/pg/m/service/visit-east",
+    "reviewed_on": "2026-12-09",
+    "valid_from": "2026-12-09",
+    "valid_until": "2026-12-31",
+    "file": "sources/shm-east.md",
+    "rules": [
+      {
+        "effect": "closed",
+        "weekdays": [
+          1
+        ],
+        "note": "馆方常规安排下，周二闭馆。"
+      },
+      {
+        "effect": "open",
+        "weekdays": [
+          0,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "note": "常规参观从上午10点开始，下午5点停止入场，18点闭馆。通常周二休馆，节假日参看馆方公告。"
+      },
+      {
+        "effect": "reservation",
+        "note": "散客常设展免预约。数字馆、探索宫需要在东馆入口办理专项预约。"
+      }
+    ]
+  },
+  {
+    "id": "shm-west",
+    "city": "上海",
+    "venue_id": "shm-west",
+    "venue_name": "上海博物馆人民广场馆",
+    "aliases": [
+      "上海博物馆（人民广场馆）",
+      "上海博物馆(人民广场馆)",
+      "上博人民广场馆",
+      "上海博物馆人民广场馆(武胜路)"
+    ],
+    "title": "人民广场馆参观须知",
+    "url": "https://www.shanghaimuseum.cn/mu/frontend/pg/m/service/visit-west",
+    "reviewed_on": "2026-12-09",
+    "valid_from": "2026-12-09",
+    "valid_until": "2026-12-31",
+    "file": "sources/shm-west.md",
+    "rules": [
+      {
+        "effect": "closed",
+        "weekdays": [
+          0
+        ],
+        "note": "馆方常规安排下，周一闭馆。"
+      },
+      {
+        "effect": "open",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "note": "常规日场上午9点开始，下午3点停止入场，17点闭馆。通常周一休馆，节假日与夜场以馆方公告为准。"
+      },
+      {
+        "effect": "reservation",
+        "note": "参观当前展览需查看展览对应的预约购票方式，散客可通过馆方参观预约小程序办理。"
+      }
+    ]
+  },
+  {
+    "id": "astronomy",
+    "city": "上海",
+    "venue_id": "astronomy",
+    "venue_name": "上海天文馆",
+    "aliases": [
+      "上海天文馆（上海科技馆分馆）"
+    ],
+    "title": "上海天文馆参观信息",
+    "url": "https://www.shanghai.gov.cn/pdwl/index.html",
+    "reviewed_on": "2026-12-09",
+    "valid_from": "2026-12-09",
+    "valid_until": "2026-12-31",
+    "file": "sources/astronomy.md",
+    "rules": [
+      {
+        "effect": "closed",
+        "weekdays": [
+          0
+        ],
+        "note": "馆方常规安排下，周一闭馆。"
+      },
+      {
+        "effect": "open",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "note": "常规开放为9:30至17:00，16:00停止入馆。周一闭馆，法定节假日安排以官方公布为准。"
+      },
+      {
+        "effect": "reservation",
+        "note": "通过上海天文馆购票小程序办理预约与购票。"
+      }
+    ]
+  },
+  {
+    "id": "maritime",
+    "city": "上海",
+    "venue_id": "maritime",
+    "venue_name": "中国航海博物馆",
+    "aliases": [
+      "上海中国航海博物馆",
+      "中海博"
+    ],
+    "title": "中国航海博物馆参观信息",
+    "url": "https://www.shanghai.gov.cn/pdwl/index.html",
+    "reviewed_on": "2026-12-09",
+    "valid_from": "2026-12-09",
+    "valid_until": "2026-12-31",
+    "file": "sources/maritime.md",
+    "rules": [
+      {
+        "effect": "closed",
+        "weekdays": [
+          0
+        ],
+        "note": "馆方常规安排下，周一闭馆。"
+      },
+      {
+        "effect": "open",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "note": "通常9:30至16:00开放，15:30停止入馆。周一闭馆，法定节假日有单独开放时间。"
+      },
+      {
+        "effect": "advisory",
+        "note": "官方微信公众号提供购票信息，节假日出发前查看当日场次。"
+      }
+    ]
+  },
+  {
+    "id": "sh-history",
+    "city": "上海",
+    "venue_id": "sh-history",
+    "venue_name": "上海市历史博物馆",
+    "aliases": [
+      "上海历史博物馆",
+      "上海革命历史博物馆"
+    ],
+    "title": "上海市历史博物馆开放信息",
+    "url": "https://www.shanghai.gov.cn/huangpu/index.html",
+    "reviewed_on": "2026-12-09",
+    "valid_from": "2026-12-09",
+    "valid_until": "2026-12-31",
+    "file": "sources/sh-history.md",
+    "rules": [
+      {
+        "effect": "closed",
+        "weekdays": [
+          0
+        ],
+        "note": "馆方常规安排下，周一闭馆。"
+      },
+      {
+        "effect": "open",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "note": "通常周二到周日9:00至17:00开放，16:00停止入场。常规周一闭馆，节假日查馆方公告。"
+      },
+      {
+        "effect": "advisory",
+        "note": "普通参观免费且无须预约，收费特展按各自公告。"
+      }
+    ]
+  },
+  {
+    "id": "expo",
+    "city": "上海",
+    "venue_id": "expo",
+    "venue_name": "世博会博物馆",
+    "aliases": [
+      "上海世博会博物馆"
+    ],
+    "title": "世博会博物馆参观信息",
+    "url": "https://www.shanghai.gov.cn/huangpu/index.html",
+    "reviewed_on": "2026-12-09",
+    "valid_from": "2026-12-09",
+    "valid_until": "2026-12-31",
+    "file": "sources/expo.md",
+    "rules": [
+      {
+        "effect": "closed",
+        "weekdays": [
+          0
+        ],
+        "note": "馆方常规安排下，周一闭馆。"
+      },
+      {
+        "effect": "open",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "note": "通常周二至周日对外开放，9:00至17:00，16:15停止入场。平时周一闭馆，节假日开放另行公布。"
+      },
+      {
+        "effect": "advisory",
+        "note": "个人普通参观不需预约，特展和活动有独立票务安排。"
+      }
+    ]
+  },
+  {
+    "id": "cpc-memorial",
+    "city": "上海",
+    "venue_id": "cpc-memorial",
+    "venue_name": "中共一大纪念馆",
+    "aliases": [
+      "中国共产党第一次全国代表大会纪念馆"
+    ],
+    "title": "中共一大纪念馆开放信息",
+    "url": "https://www.shanghai.gov.cn/huangpu/index.html",
+    "reviewed_on": "2026-12-09",
+    "valid_from": "2026-12-09",
+    "valid_until": "2026-12-31",
+    "file": "sources/cpc-memorial.md",
+    "rules": [
+      {
+        "effect": "closed",
+        "weekdays": [
+          0
+        ],
+        "note": "馆方常规安排下，周一闭馆。"
+      },
+      {
+        "effect": "open",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "note": "黄陂南路馆址通常周二至周日9:00至17:00开放，16:30停止入馆，周一闭馆。节假日查公告。"
+      },
+      {
+        "effect": "advisory",
+        "note": "普通参观可免预约，专题活动的预约以场馆公众号为准。"
+      }
+    ]
+  },
+  {
+    "id": "power-station-art",
+    "city": "上海",
+    "venue_id": "power-station-art",
+    "venue_name": "上海当代艺术博物馆",
+    "aliases": [
+      "Power Station of Art",
+      "上海当代艺术馆电厂"
+    ],
+    "title": "上海当代艺术博物馆开放信息",
+    "url": "https://english.shanghai.gov.cn/en-MuseumsGalleries/20250702/64d1d26886b3458b8dffb3a8533787b5.html",
+    "reviewed_on": "2026-12-09",
+    "valid_from": "2026-12-09",
+    "valid_until": "2026-12-31",
+    "file": "sources/power-station-art.md",
+    "rules": [
+      {
+        "effect": "closed",
+        "weekdays": [
+          0
+        ],
+        "note": "馆方常规安排下，周一闭馆。"
+      },
+      {
+        "effect": "open",
+        "weekdays": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "note": "政府导览列出周二至周日11:00至19:00的常规访问时段，18:00停止入场。周一闭馆，国定节假日除外。"
+      },
+      {
+        "effect": "advisory",
+        "note": "展览安排以场馆发布的展览公告为准。"
+      }
+    ]
+  },
+  {
+    "id": "astronomy-holiday-2026",
+    "city": "上海",
+    "venue_id": "astronomy",
+    "venue_name": "上海天文馆",
+    "aliases": [
+      "上海天文馆（上海科技馆分馆）"
+    ],
+    "title": "2026 国庆开放安排",
+    "url": "https://www.shanghai.gov.cn/nw17239/20260917/a7a710d266094c76a965240ff8336dd5.html",
+    "reviewed_on": "2026-12-09",
+    "valid_from": "2026-10-01",
+    "valid_until": "2026-10-07",
+    "priority": 100,
+    "file": "sources/astronomy-holiday-2026.md",
+    "rules": [
+      {
+        "effect": "open",
+        "note": "该公告规定，2026 年国庆假期 10 月 1 日至 7 日对外开放。"
+      }
+    ]
+  }
+]

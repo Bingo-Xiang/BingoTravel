@@ -1,0 +1,19 @@
+services:
+  rag-db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: binggo_travel
+      POSTGRES_USER: binggo
+      POSTGRES_PASSWORD: ${RAG_DB_PASSWORD:?Set RAG_DB_PASSWORD before starting the database}
+    ports:
+      - "127.0.0.1:${RAG_DB_PORT:-55432}:5432"
+    volumes:
+      - rag-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U binggo -d binggo_travel"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  rag-data:

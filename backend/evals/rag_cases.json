@@ -1,0 +1,212 @@
+[
+  {
+    "id": "east-tuesday",
+    "date": "2026-12-15",
+    "venue": "东馆",
+    "status": "closed",
+    "sources": [
+      "rg-eval-east-regular"
+    ]
+  },
+  {
+    "id": "east-wednesday",
+    "date": "2026-12-17",
+    "venue": "东馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-east-regular"
+    ]
+  },
+  {
+    "id": "east-mon",
+    "date": "2026-12-14",
+    "venue": "东馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-east-regular"
+    ]
+  },
+  {
+    "id": "east-weekend",
+    "date": "2026-12-19",
+    "venue": "东馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-east-regular"
+    ]
+  },
+  {
+    "id": "west-monday",
+    "date": "2026-12-14",
+    "venue": "西馆",
+    "status": "closed",
+    "sources": [
+      "rg-eval-west-regular"
+    ]
+  },
+  {
+    "id": "west-tuesday",
+    "date": "2026-12-15",
+    "venue": "西馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-west-regular"
+    ]
+  },
+  {
+    "id": "west-wednesday",
+    "date": "2026-12-16",
+    "venue": "西馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-west-regular"
+    ]
+  },
+  {
+    "id": "special-closure",
+    "date": "2026-12-16",
+    "venue": "东馆",
+    "status": "closed",
+    "sources": [
+      "rg-eval-east-closed"
+    ]
+  },
+  {
+    "id": "before-special",
+    "date": "2026-12-14",
+    "venue": "东馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-east-regular"
+    ]
+  },
+  {
+    "id": "after-special",
+    "date": "2026-12-17",
+    "venue": "东馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-east-regular"
+    ]
+  },
+  {
+    "id": "special-opening",
+    "date": "2026-12-22",
+    "venue": "东馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-east-open"
+    ]
+  },
+  {
+    "id": "ordinary-tuesday",
+    "date": "2026-12-29",
+    "venue": "东馆",
+    "status": "closed",
+    "sources": [
+      "rg-eval-east-regular"
+    ]
+  },
+  {
+    "id": "other-venue-same-day",
+    "date": "2026-12-16",
+    "venue": "西馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-west-regular"
+    ]
+  },
+  {
+    "id": "equal-priority-conflict",
+    "date": "2026-12-24",
+    "venue": "东馆",
+    "status": "unknown",
+    "sources": [
+      "rg-eval-east-conflict-a",
+      "rg-eval-east-conflict-b"
+    ]
+  },
+  {
+    "id": "west-unaffected-conflict",
+    "date": "2026-12-24",
+    "venue": "西馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-west-regular"
+    ]
+  },
+  {
+    "id": "ambiguous-name",
+    "date": "2026-12-16",
+    "venue": "评测博物馆",
+    "status": "unknown",
+    "sources": []
+  },
+  {
+    "id": "explicit-poi-id",
+    "date": "2026-12-16",
+    "venue": "评测博物馆",
+    "status": "closed",
+    "sources": [
+      "rg-eval-east-closed"
+    ],
+    "poi_id": "eval-east-poi"
+  },
+  {
+    "id": "no-matching-venue",
+    "date": "2026-12-16",
+    "venue": "未建档场馆",
+    "status": "unknown",
+    "sources": []
+  },
+  {
+    "id": "before-validity",
+    "date": "2026-12-09",
+    "venue": "东馆",
+    "status": "unknown",
+    "sources": []
+  },
+  {
+    "id": "after-expiry",
+    "date": "2027-01-02",
+    "venue": "东馆",
+    "status": "unknown",
+    "sources": []
+  },
+  {
+    "id": "inclusive-start",
+    "date": "2026-12-10",
+    "venue": "东馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-east-regular"
+    ]
+  },
+  {
+    "id": "inclusive-end",
+    "date": "2026-12-31",
+    "venue": "东馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-east-regular"
+    ]
+  },
+  {
+    "id": "reservation-notice",
+    "date": "2026-12-17",
+    "venue": "东馆",
+    "status": "open",
+    "sources": [
+      "rg-eval-east-regular"
+    ],
+    "notice": "reservation"
+  },
+  {
+    "id": "different-city",
+    "date": "2026-12-16",
+    "venue": "东馆",
+    "status": "unknown",
+    "sources": [],
+    "city": "外地评测城"
+  }
+]

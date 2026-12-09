@@ -75,6 +75,25 @@ export interface TripPlan {
   overall_suggestions: string
   budget?: Budget
   warnings?: string[]
+  venue_notices?: VenueNotice[]
+  sources?: VenueCitation[]
+}
+
+export interface VenueCitation {
+  id: string
+  venue_name: string
+  title: string
+  url: string
+  reviewed_on: string
+}
+
+export interface VenueNotice {
+  date: string
+  poi_id: string
+  venue_name: string
+  kind: 'closed' | 'open' | 'reservation' | 'advisory' | 'uncertain'
+  message: string
+  source_ids: string[]
 }
 
 export interface TripFormData {

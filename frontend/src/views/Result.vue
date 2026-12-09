@@ -87,6 +87,22 @@
               </div>
             </a-card>
 
+            <a-card v-if="tripPlan.venue_notices?.length" title="场馆参观须知" :bordered="false">
+              <ul class="venue-notices">
+                <li v-for="(notice, index) in tripPlan.venue_notices"
+                    :key="`${notice.date}-${notice.poi_id}-${index}`">
+                  <strong>{{ notice.date }} · {{ notice.venue_name }}</strong>
+                  <div>{{ notice.message }}</div>
+                  <template v-for="id in notice.source_ids" :key="id">
+                    <a v-if="venueSourcesById.has(id)" :href="venueSourcesById.get(id)?.url"
+                       target="_blank" rel="noopener noreferrer">
+                      {{ venueSourcesById.get(id)?.title }}（{{ venueSourcesById.get(id)?.reviewed_on }} 核验）
+                    </a>
+                  </template>
+                </li>
+              </ul>
+            </a-card>
+
             <!-- 预算明细 -->
             <a-card id="budget" v-if="tripPlan.budget" title="💰 预算明细" :bordered="false" class="budget-card">
               <div class="budget-grid">
@@ -329,6 +345,7 @@ import type { TripPlan } from '@/types'
 
 const router = useRouter()
 const tripPlan = ref<TripPlan | null>(null)
+const venueSourcesById = computed(() => new Map((tripPlan.value?.sources ?? []).map(source => [source.id, source])))
 const editMode = ref(false)
 const originalPlan = ref<TripPlan | null>(null)
 const attractionPhotos = ref<Record<string, string>>({})
@@ -1106,6 +1123,18 @@ const drawRoutes = (AMap: any, attractions: any[]) => {
 /* 行程概览卡片 */
 .overview-card {
   height: fit-content;
+}
+
+.venue-notices {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.venue-notices a {
+  display: block;
 }
 
 .overview-content {

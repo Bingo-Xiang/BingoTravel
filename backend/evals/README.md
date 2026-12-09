@@ -1,5 +1,7 @@
 # 行程评测
 
+24 条独立场馆规则用例和 RAG 开关对照方式见[场馆 RAG](../knowledge/README.md#对照评测)。
+
 | 版本标签 | 真实 API 的离线回放通过数 |
 | --- | ---: |
 | `BIngo-travel-eval` · HelloAgents 评测基线 | 6/12 |

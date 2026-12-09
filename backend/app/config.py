@@ -51,6 +51,9 @@ class Settings(BaseSettings):
 
     # 日志配置
     log_level: str = "INFO"
+    rag_enabled: bool = False
+    rag_database_url: str = ""
+    rag_cache_dir: Path = BACKEND_ROOT / ".rag-cache"
 
     @field_validator("debug", mode="before")
     @classmethod
@@ -91,6 +94,8 @@ def validate_config():
 
     if not settings.amap_api_key:
         errors.append("AMAP_API_KEY未配置")
+    if settings.rag_enabled and not settings.rag_database_url:
+        errors.append("启用 RAG 后需配置 RAG_DATABASE_URL")
 
     # HelloAgentsLLM会自动从LLM_API_KEY读取,不强制要求OPENAI_API_KEY
     llm_api_key = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY")

@@ -3,6 +3,8 @@ hello-agents[protocols]>=0.2.4,<=0.2.9
 
 langgraph==1.2.25
 openai>=1.0,<3
+psycopg[binary]>=3.2,<4
+fastembed>=0.7,<1
 
 # FastAPI和相关依赖
 fastapi>=0.115.0
