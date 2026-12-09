@@ -1,10 +1,12 @@
 """多智能体旅行规划系统"""
 
 import json
+from functools import cached_property
 from datetime import datetime, timedelta
-from typing import Any, Dict, List
+from typing import Any, Dict, List, TypedDict
 
 from hello_agents import SimpleAgent
+from langgraph.graph import END, START, StateGraph
 
 from ..models.schemas import Attraction, DayPlan, Hotel, Location, Meal, TripPlan, TripRequest, WeatherInfo
 from ..services.amap_service import get_amap_mcp_tool
@@ -154,6 +156,14 @@ PLANNER_AGENT_PROMPT = """你是行程规划专家。你的任务是根据景点
 """
 
 
+class LegacyTripState(TypedDict, total=False):
+    request: TripRequest
+    attractions: str
+    weather: str
+    hotels: str
+    plan: TripPlan
+
+
 class MultiAgentTripPlanner:
     """多智能体旅行规划系统"""
 
@@ -210,47 +220,38 @@ class MultiAgentTripPlanner:
             traceback.print_exc()
             raise
 
+    @cached_property
+    def graph(self):
+        workflow = StateGraph(LegacyTripState)
+        workflow.add_node("search_attractions", self._search_attractions)
+        workflow.add_node("search_weather", self._search_weather)
+        workflow.add_node("search_hotels", self._search_hotels)
+        workflow.add_node("generate_plan", self._generate_plan)
+        workflow.add_edge(START, "search_attractions")
+        workflow.add_edge("search_attractions", "search_weather")
+        workflow.add_edge("search_weather", "search_hotels")
+        workflow.add_edge("search_hotels", "generate_plan")
+        workflow.add_edge("generate_plan", END)
+        return workflow.compile()
+
+    def _search_attractions(self, state: LegacyTripState):
+        return {"attractions": self.attraction_agent.run(self._build_attraction_query(state["request"]))}
+
+    def _search_weather(self, state: LegacyTripState):
+        return {"weather": self.weather_agent.run(self._build_weather_query(state["request"]))}
+
+    def _search_hotels(self, state: LegacyTripState):
+        return {"hotels": self.hotel_agent.run(self._build_hotel_query(state["request"]))}
+
+    def _generate_plan(self, state: LegacyTripState):
+        request = state["request"]
+        query = self._build_planner_query(request, state["attractions"], state["weather"], state["hotels"])
+        return {"plan": self._parse_response(self.planner_agent.run(query), request)}
+
     def plan_trip(self, request: TripRequest) -> TripPlan:
-        """使用多智能体协作生成旅行计划"""
         try:
-            print(f"\n{'=' * 60}")
-            print("🚀 开始多智能体协作规划旅行...")
-            print(f"目的地: {request.city}")
-            print(f"日期: {request.start_date} 至 {request.end_date}")
-            print(f"天数: {request.travel_days}天")
-            print(f"偏好: {', '.join(request.preferences) if request.preferences else '无'}")
-            print(f"{'=' * 60}\n")
-
-            print("📍 步骤1: 搜索景点...")
-            attraction_query = self._build_attraction_query(request)
-            attraction_response = self.attraction_agent.run(attraction_query)
-            print(f"景点搜索结果: {attraction_response[:200]}...\n")
-
-            print("🌤️  步骤2: 查询天气...")
-            weather_query = self._build_weather_query(request)
-            weather_response = self.weather_agent.run(weather_query)
-            print(f"天气查询结果: {weather_response[:200]}...\n")
-
-            print("🏨 步骤3: 搜索酒店...")
-            hotel_query = self._build_hotel_query(request)
-            hotel_response = self.hotel_agent.run(hotel_query)
-            print(f"酒店搜索结果: {hotel_response[:200]}...\n")
-
-            print("📋 步骤4: 生成行程计划...")
-            planner_query = self._build_planner_query(request, attraction_response, weather_response, hotel_response)
-            planner_response = self.planner_agent.run(planner_query)
-            print(f"行程规划结果: {planner_response[:300]}...\n")
-
-            trip_plan = self._parse_response(planner_response, request)
-
-            print(f"{'=' * 60}")
-            print("✅ 旅行计划生成完成!")
-            print(f"{'=' * 60}\n")
-
-            return trip_plan
-
-        except Exception as e:
-            print(f"❌ 生成旅行计划失败: {str(e)}")
+            return self.graph.invoke({"request": request})["plan"]
+        except Exception:
             import traceback
 
             traceback.print_exc()

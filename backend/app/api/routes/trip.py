@@ -1,6 +1,9 @@
 """旅行规划API路由"""
 
+from threading import Lock
+
 from fastapi import APIRouter, HTTPException
+from starlette.concurrency import run_in_threadpool
 from ...models.schemas import (
     TripRequest,
     TripPlanResponse,
@@ -9,6 +12,15 @@ from ...models.schemas import (
 from ...agents.trip_planner_agent import get_trip_planner_agent
 
 router = APIRouter(prefix="/trip", tags=["旅行规划"])
+
+_legacy_run_lock = Lock()
+
+
+def _run_trip(request: TripRequest):
+    # The legacy agents share a synchronous model and MCP session.
+    with _legacy_run_lock:
+        return get_trip_planner_agent().plan_trip(request)
+
 
 
 @router.post(
@@ -35,13 +47,7 @@ async def plan_trip(request: TripRequest):
         print(f"   天数: {request.travel_days}")
         print(f"{'='*60}\n")
 
-        # 获取Agent实例
-        print("🔄 获取多智能体系统实例...")
-        agent = get_trip_planner_agent()
-
-        # 生成旅行计划
-        print("🚀 开始生成旅行计划...")
-        trip_plan = agent.plan_trip(request)
+        trip_plan = await run_in_threadpool(_run_trip, request)
 
         print("✅ 旅行计划生成成功,准备返回响应\n")
 
