@@ -6,9 +6,10 @@ export interface Location {
 }
 
 export interface Attraction {
+  poi_id?: string
   name: string
   address: string
-  location: Location
+  location?: Location
   visit_duration: number
   description: string
   category?: string
@@ -46,6 +47,7 @@ export interface Budget {
 }
 
 export interface DayPlan {
+  lodging_cost?: number
   date: string
   day_index: number
   description: string

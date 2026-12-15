@@ -1,7 +1,7 @@
 <template>
   <div class="result-container">
     <!-- 页面头部 -->
-    <div class="page-header">
+    <div class="page-header" :class="{ 'editing-header': editMode }">
       <a-button class="back-button" size="large" @click="goBack">
         ← 返回首页
       </a-button>
@@ -120,7 +120,8 @@
                 </div>
                 <div class="budget-item">
                   <div class="budget-label">交通费用</div>
-                  <div class="budget-value">¥{{ tripPlan.budget.total_transportation }}</div>
+                  <a-input-number v-if="editMode" v-model:value="tripPlan.budget.total_transportation" :min="0" :precision="0" />
+                  <div v-else class="budget-value">¥{{ tripPlan.budget.total_transportation }}</div>
                 </div>
               </div>
               <div class="budget-total">
@@ -140,16 +141,17 @@
 
         <!-- 每日行程:可折叠 -->
         <a-card title="📅 每日行程" :bordered="false" class="days-card">
-          <a-collapse v-model:activeKey="activeDays" accordion>
+          <a-collapse v-model:activeKey="activeDays">
             <a-collapse-panel
-              v-for="(day, index) in tripPlan.days"
-              :key="index"
-              :id="`day-${index}`"
+              v-for="(day, dayIndex) in tripPlan.days"
+              :key="String(dayIndex)"
+              :id="`day-${dayIndex}`"
             >
               <template #header>
                 <div class="day-header">
                   <span class="day-title">第{{ day.day_index + 1 }}天</span>
                   <span class="day-date">{{ day.date }}</span>
+                  <span>{{ day.attractions.length }} 个景点 · {{ day.meals.length }} 餐</span>
                 </div>
               </template>
 
@@ -165,32 +167,33 @@
                 </div>
                 <div class="info-row">
                   <span class="label">🏨 住宿:</span>
-                  <span class="value">{{ day.accommodation }}</span>
+                  <span class="value">{{ dayIndex === tripPlan.days.length - 1 ? '返程日，不计住宿' : day.accommodation }}</span>
+                  <template v-if="dayIndex < tripPlan.days.length - 1">
+                    <a-input-number v-if="editMode" v-model:value="day.lodging_cost" :min="0" :precision="0" addon-before="¥" />
+                    <span v-else>约 ¥{{ day.lodging_cost }} / 晚</span>
+                  </template>
                 </div>
               </div>
 
               <!-- 景点安排 -->
               <a-divider orientation="left">🎯 景点安排</a-divider>
-              <a-list
-                :data-source="day.attractions"
-                :grid="{ gutter: 16, column: 2 }"
-              >
-                <template #renderItem="{ item, index }">
-                  <a-list-item>
+              <a-empty v-if="!day.attractions.length" description="暂无可用景点，点击编辑行程可手动添加" />
+              <a-row :gutter="[16, 16]">
+                  <a-col v-for="(item, index) in day.attractions" :key="item.poi_id || index" :xs="24" :md="12">
                     <a-card :title="item.name" size="small" class="attraction-card">
                       <!-- 编辑模式下的操作按钮 -->
                       <template #extra v-if="editMode">
                         <a-space>
                           <a-button
                             size="small"
-                            @click="moveAttraction(day.day_index, index, 'up')"
+                            @click="moveAttraction(dayIndex, index, 'up')"
                             :disabled="index === 0"
                           >
                             ↑
                           </a-button>
                           <a-button
                             size="small"
-                            @click="moveAttraction(day.day_index, index, 'down')"
+                            @click="moveAttraction(dayIndex, index, 'down')"
                             :disabled="index === day.attractions.length - 1"
                           >
                             ↓
@@ -198,7 +201,7 @@
                           <a-button
                             size="small"
                             danger
-                            @click="deleteAttraction(day.day_index, index)"
+                            @click="deleteAttraction(dayIndex, index)"
                           >
                             🗑️
                           </a-button>
@@ -217,12 +220,15 @@
                           <span class="badge-number">{{ index + 1 }}</span>
                         </div>
                         <div v-if="item.ticket_price" class="price-tag">
-                          ¥{{ item.ticket_price }}
+                          预算 ¥{{ item.ticket_price }}
                         </div>
                       </div>
 
                       <!-- 编辑模式下可编辑的字段 -->
                       <div v-if="editMode">
+                        <a-input v-if="!item.poi_id" v-model:value="item.name" placeholder="手动添加的景点名称" />
+                        <p><strong>门票预算（元）</strong></p>
+                        <a-input-number v-model:value="item.ticket_price" :min="0" :precision="0" />
                         <p><strong>地址:</strong></p>
                         <a-input v-model:value="item.address" size="small" style="margin-bottom: 8px" />
 
@@ -241,9 +247,9 @@
                         <p v-if="item.rating"><strong>评分:</strong> {{ item.rating }}⭐</p>
                       </div>
                     </a-card>
-                  </a-list-item>
-                </template>
-              </a-list>
+                  </a-col>
+              </a-row>
+              <a-button v-if="editMode" block type="dashed" @click="day.attractions.push({ name: '', address: '', description: '', visit_duration: 90, ticket_price: 0 })">＋ 添加景点（手动地点不在地图标注）</a-button>
 
               <!-- 酒店推荐 -->
               <a-divider v-if="day.hotel" orientation="left">🏨 住宿推荐</a-divider>
@@ -268,8 +274,12 @@
                   :key="meal.type"
                   :label="getMealLabel(meal.type)"
                 >
-                  {{ meal.name }}
-                  <span v-if="meal.description"> - {{ meal.description }}</span>
+                  <a-space v-if="editMode" wrap>
+                    <a-input v-model:value="meal.name" placeholder="餐饮安排" />
+                    <a-input v-model:value="meal.description" placeholder="时间和地点" />
+                    <a-input-number v-model:value="meal.estimated_cost" :min="0" :precision="0" addon-before="¥" />
+                  </a-space>
+                  <span v-else>{{ meal.name }} · 约 ¥{{ meal.estimated_cost }} {{ meal.description }}</span>
                 </a-descriptions-item>
               </a-descriptions>
             </a-collapse-panel>
@@ -334,7 +344,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import AMapLoader from '@amap/amap-jsapi-loader'
@@ -350,7 +360,26 @@ const editMode = ref(false)
 const originalPlan = ref<TripPlan | null>(null)
 const attractionPhotos = ref<Record<string, string>>({})
 const activeSection = ref('overview')
-const activeDays = ref<number[]>([0]) // 默认展开第一天
+const activeDays = ref(['0'])
+
+watchEffect(() => {
+  const plan = tripPlan.value
+  if (!plan || !plan.budget || !editMode.value) return
+  const budget = plan.budget
+  let tickets = 0
+  let meals = 0
+  let hotels = 0
+  for (const day of plan.days) {
+    day.description = day.attractions.map(item => item.name).join('、') || '当天景点待确认'
+    tickets += day.attractions.reduce((sum, item) => sum + (item.ticket_price ?? 0), 0)
+    meals += day.meals.reduce((sum, meal) => sum + (meal.estimated_cost ?? 0), 0)
+    hotels += day.lodging_cost ?? 0
+  }
+  budget.total_attractions = tickets
+  budget.total_meals = meals
+  budget.total_hotels = hotels
+  budget.total = tickets + meals + hotels + (budget.total_transportation ?? 0)
+})
 let map: any = null
 
 const firstAttractionCenter = computed<[number, number] | null>(() => {
@@ -372,8 +401,16 @@ const firstAttractionCenter = computed<[number, number] | null>(() => {
 onMounted(async () => {
   const data = sessionStorage.getItem('tripPlan')
   if (data) {
-    tripPlan.value = JSON.parse(data)
-    await loadAttractionPhotos()
+    const plan: TripPlan = JSON.parse(data)
+    plan.budget ??= { total_attractions: 0, total_hotels: 0, total_meals: 0, total_transportation: 0, total: 0 }
+    plan.days.forEach((day, index) => {
+      day.lodging_cost ??= index < plan.days.length - 1 ? day.hotel?.estimated_cost ?? 0 : 0
+      day.meals ??= []
+      day.meals.forEach(meal => { meal.estimated_cost ??= 0 })
+      day.attractions.forEach(item => { item.ticket_price ??= 0 })
+    })
+    tripPlan.value = plan
+    void loadAttractionPhotos()
     await nextTick()
     initMap()
   }
@@ -385,6 +422,7 @@ const goBack = () => {
 
 // 滚动到指定区域
 const scrollToSection = ({ key }: { key: string }) => {
+  if (key.startsWith('day-')) activeDays.value = [key.slice(4)]
   activeSection.value = key
   const element = document.getElementById(key)
   if (element) {
@@ -394,22 +432,40 @@ const scrollToSection = ({ key }: { key: string }) => {
 
 // 切换编辑模式
 const toggleEditMode = () => {
-  editMode.value = true
+  if (!tripPlan.value) return
   originalPlan.value = JSON.parse(JSON.stringify(tripPlan.value))
+  editMode.value = true
+  activeDays.value = tripPlan.value.days.map((_, index) => String(index))
+  nextTick(() => document.getElementById('day-0')?.scrollIntoView({ block: 'start' }))
   message.info('进入编辑模式')
 }
 
 // 保存修改
 const saveChanges = () => {
-  editMode.value = false
-  if (tripPlan.value) {
-    sessionStorage.setItem('tripPlan', JSON.stringify(tripPlan.value))
+  const plan = tripPlan.value
+  if (!plan) return
+  for (const day of plan.days) {
+    if (day.attractions.some(item => !item.name.trim() || !item.visit_duration) ||
+        day.meals.some(meal => !meal.name.trim())) {
+      message.warning('请填写景点名称、游览时长和餐饮安排')
+      return
+    }
+    const costs = [plan.budget?.total_transportation, day.lodging_cost,
+      ...day.attractions.map(item => item.ticket_price), ...day.meals.map(meal => meal.estimated_cost)]
+    if (costs.some(cost => cost == null || !Number.isInteger(cost) || cost < 0)) {
+      message.warning('请填写非负整数预算')
+      return
+    }
   }
+  try {
+    sessionStorage.setItem('tripPlan', JSON.stringify(plan))
+  } catch {
+    message.error('浏览器存储不可用，请检查剩余空间后重试')
+    return
+  }
+  editMode.value = false
   message.success('修改已保存')
 
-  if (map) {
-    map.destroy()
-  }
   nextTick(() => {
     initMap()
   })
@@ -429,12 +485,21 @@ const deleteAttraction = (dayIndex: number, attrIndex: number) => {
   if (!tripPlan.value) return
 
   const day = tripPlan.value.days[dayIndex]
-  if (day.attractions.length <= 1) {
+  if (day.attractions.length <= 1 && originalPlan.value?.days[dayIndex]?.attractions.length) {
     message.warning('每天至少需要保留一个景点')
     return
   }
 
-  day.attractions.splice(attrIndex, 1)
+  const [removed] = day.attractions.splice(attrIndex, 1)
+  if (removed.poi_id) {
+    tripPlan.value.venue_notices = tripPlan.value.venue_notices?.filter(note =>
+      note.date !== day.date || note.poi_id !== removed.poi_id)
+  }
+  for (const meal of day.meals) {
+    if (removed.name && meal.description?.includes(`建议在${removed.name}附近用餐`)) {
+      meal.description = meal.description.split(' · ')[0]
+    }
+  }
   message.success('景点已删除')
 }
 
@@ -797,6 +862,7 @@ const initMap = async () => {
       plugins: ['AMap.Marker', 'AMap.Polyline', 'AMap.InfoWindow']
     })
 
+    map?.destroy()
     map = new AMap.Map('amap-container', {
       zoom: 12,
       center: firstAttractionCenter.value || [116.397128, 39.916527],
@@ -840,13 +906,18 @@ const addAttractionMarkers = (AMap: any) => {
       }
     })
 
+    const escapeText = (value: string) => {
+      const el = document.createElement('span')
+      el.textContent = value
+      return el.innerHTML
+    }
     const infoWindow = new AMap.InfoWindow({
       content: `
         <div style="padding: 10px;">
-          <h4 style="margin: 0 0 8px 0;">${attraction.name}</h4>
-          <p style="margin: 4px 0;"><strong>地址:</strong> ${attraction.address}</p>
+          <h4 style="margin: 0 0 8px 0;">${escapeText(attraction.name)}</h4>
+          <p style="margin: 4px 0;"><strong>地址:</strong> ${escapeText(attraction.address)}</p>
           <p style="margin: 4px 0;"><strong>游览时长:</strong> ${attraction.visit_duration}分钟</p>
-          <p style="margin: 4px 0;"><strong>描述:</strong> ${attraction.description}</p>
+          <p style="margin: 4px 0;"><strong>描述:</strong> ${escapeText(attraction.description)}</p>
           <p style="margin: 4px 0; color: #1890ff;"><strong>第${attraction.dayIndex + 1}天 景点${attraction.attrIndex + 1}</strong></p>
         </div>
       `,
@@ -907,6 +978,17 @@ const drawRoutes = (AMap: any, attractions: any[]) => {
   min-height: 100vh;
   background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
   padding: 40px 20px;
+}
+
+.page-header.editing-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: white;
+}
+
+.days-card :deep(.ant-collapse-item) {
+  scroll-margin-top: 100px;
 }
 
 .page-header {

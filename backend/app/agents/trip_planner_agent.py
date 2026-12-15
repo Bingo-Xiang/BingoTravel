@@ -20,6 +20,63 @@ from .trip_roles import attraction_search, hotel_search, model_json, weather_loo
 logger = logging.getLogger(__name__)
 
 
+def allocate_places(state):
+    """Match one open POI per date before assigning additional stops."""
+    knowledge = state["knowledge"]
+    preferred = {day: row.poi_ids for day, row in state["accepted"].items()}
+    choices = {}
+    for day in state["dates"]:
+        ordered = dict.fromkeys([*preferred.get(day, []), *state["attractions"]])
+        choices[day] = [key for key in ordered if not knowledge or knowledge.available(day, key)]
+    owners = {}
+
+    def assign(day, seen):
+        for key in choices[day]:
+            if key not in owners:
+                owners[key] = day
+                return True
+        for key in choices[day]:
+            if key in seen:
+                continue
+            seen.add(key)
+            if assign(owners[key], seen):
+                owners[key] = day
+                return True
+        return False
+
+    for day in sorted(choices, key=lambda d: (not preferred.get(d), len(choices[d]))):
+        assign(day, set())
+    result = {day: [] for day in choices}
+    for key, day in owners.items():
+        result[day].append(key)
+    for day, picks in preferred.items():
+        for key in picks:
+            if key not in owners:
+                result[day].append(key)
+                owners[key] = day
+    for day, picks in result.items():
+        if len(picks) == 1 and not preferred.get(day):
+            extra = next((key for key in choices[day] if key not in owners), None)
+            if extra:
+                picks.append(extra)
+                owners[extra] = day
+    return result
+
+
+def daily_meals(city, index, places):
+    menus = (
+        (("豆浆、烧饼", "炸酱面配小菜", "北京烤鸭"), ("豆腐脑、油饼", "铜锅涮肉", "京味家常菜"),
+         ("小米粥、包子", "北京打卤面", "老北京炙子烤肉"))
+        if city.removesuffix("市") == "北京" else
+        (("豆浆、包子", "当地特色面食", "地方特色菜"), ("粥和蒸点", "家常套餐", "当地小吃拼盘"))
+    )
+    areas = [places[0].name, places[0].name, places[-1].name] if places else [city] * 3
+    return [Meal(type=kind, name=dish, description=f"{time} · 建议在{area}附近用餐", estimated_cost=cost)
+            for (kind, time, cost), dish, area in zip(
+                [("breakfast", "08:00", 20), ("lunch", "12:00", 50), ("dinner", "18:00", 90)],
+                menus[index % len(menus)], areas)]
+
+
 class PlannedDay(BaseModel):
     date: str
     poi_ids: list[str] = Field(default_factory=list, max_length=3)
@@ -182,30 +239,34 @@ class LangGraphTripPlanner:
         request = state["request"]
         knowledge = state["knowledge"]
         days = []
-        used = {poi_id for row in state["accepted"].values() for poi_id in row.poi_ids}
+        allocations = allocate_places(state)
+        nightly = {"经济型酒店": 250, "舒适型酒店": 450, "豪华酒店": 900, "民宿": 300}.get(request.accommodation, 350)
         fallback_hotel = next(iter(state["hotels"].values()), None)
         for index, day in enumerate(state["dates"]):
-            row = state["accepted"].get(day)
-            if row is None:
-                ids = [poi_id for poi_id in state["attractions"]
-                       if poi_id not in used and (knowledge is None or knowledge.available(day, poi_id))][:2]
-                used.update(ids)
-                row = PlannedDay(date=day, poi_ids=ids)
-            places = [state["attractions"][poi_id] for poi_id in row.poi_ids]
+            row = state["accepted"].get(day) or PlannedDay(date=day)
+            places = [state["attractions"][key] for key in allocations[day]]
+            hotel = state["hotels"].get(row.hotel_id) or fallback_hotel
+            if index == len(state["dates"]) - 1:
+                hotel = None
+            elif hotel and not hotel.estimated_cost:
+                hotel = hotel.model_copy(update={"estimated_cost": nightly})
             days.append(DayPlan(
                 date=day, day_index=index, transportation=request.transportation,
                 accommodation=request.accommodation, attractions=places,
-                hotel=state["hotels"].get(row.hotel_id) or fallback_hotel,
+                hotel=hotel, lodging_cost=(hotel.estimated_cost if hotel else nightly)
+                if index < len(state["dates"]) - 1 else 0,
                 description="、".join(place.name for place in places) or "当天景点待确认",
-                meals=[Meal(type=kind, name=name) for kind, name in (
-                    ("breakfast", "早餐"), ("lunch", "午餐"), ("dinner", "晚餐"),
-                )],
+                meals=daily_meals(request.city, index, places),
             ))
         known_tickets = sum(place.ticket_price for row in days for place in row.attractions)
-        known_hotels = sum(row.hotel.estimated_cost for row in days if row.hotel)
+        known_hotels = sum(row.lodging_cost for row in days)
+        meals = sum(meal.estimated_cost for row in days for meal in row.meals)
         daily_transport = {"步行": 20, "公共交通": 40, "自驾": 180, "混合": 80}
         transport = daily_transport.get(request.transportation, 60) * len(days)
         notices = [state[key] for key in ("attraction_notice", "weather_notice", "hotel_notice") if state[key]]
+        missing = [row.date for row in days if not row.attractions]
+        if missing:
+            notices.append("可核验且开放的景点不足，以下日期需补充：" + "、".join(missing))
         if state["problems"]:
             notices.append("部分日期已按可核验的候选地点补排")
         venue_notices = []
@@ -233,9 +294,10 @@ class LangGraphTripPlanner:
             city=request.city, start_date=request.start_date, end_date=request.end_date,
             days=days, weather_info=state["weather"], warnings=notices,
             venue_notices=venue_notices, sources=citations,
-            overall_suggestions="预算汇总已知费用和交通估算，门票、住宿和餐饮请以实际价格为准。",
+            overall_suggestions="按单人、单间估算，住宿按实际过夜天数计算。未报价门票暂按每处50元预留，餐饮和住宿为参考预算。",
             budget=Budget(total_attractions=known_tickets, total_hotels=known_hotels,
-                          total_transportation=transport, total=known_tickets + known_hotels + transport),
+                          total_meals=meals, total_transportation=transport,
+                          total=known_tickets + known_hotels + meals + transport),
         )}
 
 

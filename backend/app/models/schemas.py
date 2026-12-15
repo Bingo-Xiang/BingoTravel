@@ -129,6 +129,7 @@ class Hotel(BaseModel):
 
 
 class DayPlan(BaseModel):
+    lodging_cost: int = Field(default=0, ge=0, description="当晚住宿预算（元）")
     """单日行程"""
     date: str = Field(..., description="日期 YYYY-MM-DD")
     day_index: int = Field(..., description="第几天(从0开始)")

@@ -51,3 +51,26 @@ class TripWorkflowTest(unittest.IsolatedAsyncioTestCase):
                          ["fixture-poi-3", "fixture-poi-4"])
         self.assertEqual([poi.poi_id for poi in result.days[0].attractions],
                          ["fixture-poi-1", "fixture-poi-2"])
+
+    async def test_sparse_beijing_results_cover_seven_days_and_six_nights(self):
+        payload = request_for({"city": "北京"}, date(2027, 1, 5))
+        payload.update(travel_days=7, end_date="2027-01-11", accommodation="舒适型酒店")
+        replay = TripReplay(payload, "happy")
+        places = await replay.search_attractions("北京", "景点")
+        replay.search_attractions = AsyncMock(side_effect=[places[:4], places[3:8], places[8:]])
+        result = await replay.planner().plan_trip(TripRequest(**payload))
+        self.assertEqual(len({p.poi_id for day in result.days for p in day.attractions}), 14)
+        self.assertTrue(all(day.attractions and len(day.meals) == 3 for day in result.days))
+        self.assertEqual(result.budget.total_hotels, 6 * 450)
+        self.assertEqual(result.days[-1].lodging_cost, 0)
+        self.assertEqual(result.budget.total_meals, 7 * 160)
+        self.assertEqual(result.budget.total, 14 * 20 + 6 * 450 + 7 * 160 + result.budget.total_transportation)
+
+    async def test_redistribute_when_first_days_exhaust_all_candidates(self):
+        payload = request_for({"city": "北京"}, date(2027, 1, 5))
+        payload.update(travel_days=7, end_date="2027-01-11")
+        replay = TripReplay(payload, "happy")
+        replay.pois = replay.pois[:7]
+        result = await replay.planner().plan_trip(TripRequest(**payload))
+        self.assertEqual([len(day.attractions) for day in result.days], [1] * 7)
+        self.assertEqual(len({day.attractions[0].poi_id for day in result.days}), 7)

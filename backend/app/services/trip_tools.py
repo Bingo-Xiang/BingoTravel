@@ -116,7 +116,7 @@ class AmapTripTools:
             return Attraction(
                 poi_id=poi_id, name=text_field(row, "name") or name, address=text_field(row, "address"),
                 location=location, category=text_field(row, "type") or "景点",
-                visit_duration=90, description="建议游览时间为估算",
+                visit_duration=90, ticket_price=50, description="游览时长为建议值，门票为预算预留，实际票价待确认。",
             )
 
         # Keep this session open while detail lookups share it.

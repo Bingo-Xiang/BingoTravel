@@ -27,16 +27,21 @@ def model_json(raw):
 
 async def attraction_search(tools, model, request):
     """Search, observe the candidate count, and give the model one additional action."""
-    keyword = (request.preferences[0] if request.preferences else "景点")[:40]
+    themes = {"历史文化": "名胜古迹", "自然风光": "风景名胜", "艺术": "美术馆",
+              "美食": "美食街", "购物": "步行街", "休闲": "公园"}
+    keywords = [themes.get(pref, pref)[:40] for pref in request.preferences]
+    keyword = keywords[0] if keywords else "旅游景点"
+    candidates = {}
+    searched = set()
     for attempt in range(2):
         try:
+            searched.add(keyword)
             results = await tools.search_attractions(request.city, keyword)
         except (TravelToolError, TimeoutError):
             return {}, "景点工具暂不可用"
-        candidates = {place.poi_id: place for place in results if place.poi_id}
+        candidates.update((place.poi_id, place) for place in results if place.poi_id)
         if candidates:
-            limit = max(12, request.travel_days * 3)
-            return dict(islice(candidates.items(), limit)), ""
+            break
         if attempt == 0:
             try:
                 action = SearchAction.model_validate(model_json(await model.complete("search", {
@@ -49,7 +54,23 @@ async def attraction_search(tools, model, request):
             if action.action != "search" or not alternative or alternative == keyword:
                 break
             keyword = alternative
-    return {}, "没有检索到可核验的景点"
+    # Supplement sparse results without discarding verified places on provider failure.
+    target = request.travel_days * 2
+    extra = [*keywords[1:], "旅游景点", "博物馆", "公园", "名胜古迹", "风景名胜", "美术馆"]
+    for term in dict.fromkeys(extra):
+        if len(candidates) >= target or len(searched) >= min(8, 2 + request.travel_days):
+            break
+        if term in searched:
+            continue
+        searched.add(term)
+        try:
+            results = await tools.search_attractions(request.city, term)
+        except (TravelToolError, TimeoutError):
+            break
+        candidates.update((place.poi_id, place) for place in results if place.poi_id)
+    if not candidates:
+        return {}, "没有检索到可核验的景点"
+    return dict(islice(candidates.items(), max(12, request.travel_days * 3))), ""
 
 
 async def hotel_search(tools, request):
