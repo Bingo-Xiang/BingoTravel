@@ -1,7 +1,11 @@
 import axios from 'axios'
 import type { TripFormData, TripPlanResponse } from '@/types'
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+const configuredBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+// Keep local requests same-origin even when Vite is opened via 127.0.0.1.
+const localBackends = ['http://localhost:8000', 'http://127.0.0.1:8000']
+const useDevProxy = import.meta.env.DEV && localBackends.includes(configuredBase.replace(/\/$/, ''))
+export const API_BASE_URL = useDevProxy ? '' : configuredBase
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
