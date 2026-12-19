@@ -4,14 +4,14 @@
       <a-layout-header class="app-header">
         <div class="brand-block">
           <span class="brand-eyebrow">Multi-Agent Trip Planner</span>
-          <div class="brand-title">binggo-travel</div>
+          <div class="brand-title">bingo-travel</div>
         </div>
       </a-layout-header>
       <a-layout-content class="app-content">
         <router-view />
       </a-layout-content>
       <a-layout-footer class="app-footer">
-        binggo-travel 智能旅行助手
+        bingo-travel 智能旅行助手
       </a-layout-footer>
     </a-layout>
   </div>

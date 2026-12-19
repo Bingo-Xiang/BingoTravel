@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     """应用配置"""
 
     # 应用基本配置
-    app_name: str = "binggo-travel"
+    app_name: str = "bingo-travel"
     app_version: str = "1.0.0"
     debug: bool = False
 

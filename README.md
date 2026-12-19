@@ -1,21 +1,21 @@
-# binggo-travel 智能旅行助手
+# bingo-travel 智能旅行助手
 
-一个基于 LangGraph 构建的旅行规划系统，围绕景点搜索、天气查询、酒店推荐与行程规划四类任务组织协作流程，生成可编辑、可导出的完整旅行方案。
+一个基于 Java 11 和 Vue 3 构建的旅行规划系统，围绕景点搜索、天气查询、酒店推荐与行程规划四类任务组织协作流程，生成可编辑、可导出的完整旅行方案。
 
 ## 项目概述
 
-系统接收用户输入的目的地、出行日期、交通方式、住宿偏好和兴趣标签，通过多智能体协作生成多日行程。项目集成高德地图 MCP Server，以标准化方式接入地图搜索、天气查询和路线相关能力，并在前端完成预算展示、地图可视化、结果编辑与 PDF/图片导出。
+系统接收用户输入的目的地、出行日期、交通方式、住宿偏好和兴趣标签，通过多智能体协作生成多日行程。项目通过高德 Web 服务接入地图搜索、天气查询和路线相关能力，并在前端完成预算展示、地图可视化、结果编辑与 PDF/图片导出。
 
 本项目适合作为一个完整的多智能体应用示例，覆盖了从请求建模、Agent 编排、外部工具接入，到前端展示与结果导出的完整链路。
 
 ## 核心能力
 
-版本评测与报告生成方式见[行程评测](backend/evals/README.md)。
-部署、文档维护与 RAG 开关评测见[场馆知识库](backend/knowledge/README.md)。
+原 Python 版的评测与报告生成方式见[行程评测](backend/evals/README.md)。
+原 Python 版的知识库导入与评测见[场馆知识库](backend/knowledge/README.md)。
 
 - 基于多智能体协作生成多日旅行计划
 - 支持景点搜索、天气查询、酒店推荐与行程整合
-- 通过高德 MCP 获取候选 POI、可核验坐标和天气预报
+- 通过高德 Web 服务 获取候选 POI、可核验坐标和天气预报
 - 使用带来源的场馆资料校验开放和预约规则，支持闭馆局部重排
 - 提供地图展示、景点标注与日内路线连线
 - 支持预算汇总、行程编辑与结果导出
@@ -25,9 +25,9 @@
 
 ### 后端
 
-- `FastAPI` 提供 API 服务与数据模型校验
-- `LangGraph StateGraph` 组织并行查询、结构化规划、规则校验和局部修复
-- `FastMCP` 异步调用高德地图 MCP Server
+- JDK 自带的 `HttpServer` 提供 HTTP 接口，Gson 处理 JSON
+- `CompletableFuture` 与请求级规划器 组织并行查询、结构化规划、规则校验和局部修复
+- `HttpClient` 调用高德 Web 服务、兼容 OpenAI 的模型和 Unsplash
 - 模型只选择候选 ID，后端补全已验证的地点和坐标
 
 ### 前端
@@ -39,7 +39,7 @@
 
 ## 行程规划流程
 
-1. **景点 · 有界 ReAct**。先用用户偏好查候选，结果为空时由模型决定是否改写一次关键词。根据 POI ID 查询坐标，核验成功后才纳入候选。
+1. **景点 · 有界 ReAct**。先用用户偏好查候选，结果为空时由模型决定是否改写一次关键词。坐标缺失时根据 POI ID 查询详情，核验成功后才纳入候选。
 2. **天气 · 工具查询与日期校验**。查询失败时重试一次，将有效预报按日期匹配到行程。缺失预报以待确认状态显示。
 3. **酒店 · 规则排序与回退查询**。优先按住宿偏好查找，空结果时改用通用酒店关键词。候选价格和房态待确认。
 4. **规划 · Plan-and-Solve 与规则 Reflection**。生成逐日 POI ID 后检查日期、候选范围和景点重复。模型最多修复一次有问题的日期，其余日期保留。仍有问题时根据可核验候选补排。
@@ -47,23 +47,23 @@
 ## 技术栈
 
 - Frontend: Vue 3, TypeScript, Vite, Ant Design Vue, AMap JS API
-- Backend: FastAPI, Pydantic, LangGraph
-- Tool Integration: FastMCP, AMap MCP Server
+- Backend: Java 11+, Gson, PostgreSQL JDBC
+- Tool Integration: JDK HttpClient, AMap Web Service
 - External Services: AMap, Unsplash
-- LLM Provider: Compatible with OpenAI-style or other configured model endpoints
+- LLM Provider: OpenAI-compatible Chat Completions
 
 ## 目录结构
 
 ```text
 .
 ├── backend
-│   ├── app
-│   │   ├── agents
-│   │   ├── api
-│   │   ├── models
-│   │   └── services
-│   ├── requirements.txt
-│   └── run.py
+│   ├── src/main/java/travel    Java 接口、外部服务、规划器、场馆规则与预算
+│   ├── src/test/java/travel    本地 HTTP 集成测试
+│   ├── knowledge              场馆清单和资料
+│   ├── pom.xml
+│   ├── run-java.ps1
+│   ├── app                    保留的 Python 版
+│   └── evals                  原评测工具
 ├── frontend
 │   ├── src
 │   │   ├── services
@@ -91,16 +91,34 @@
 
 ## 快速开始
 
-### 1. 启动后端
+### 1. 启动 Java 后端
+
+需要 JDK 11 或更高版本。Java 服务独立运行，无需 Python 环境。已有 `backend/.env` 时直接复用，首次配置请从 `.env.example` 复制并填写高德 Web 服务密钥。前端地图使用单独的 JS API 密钥。
+
+Windows PowerShell 在项目根目录运行以下命令。脚本优先使用 `JAVA_HOME`，首次运行会从 Maven Central 下载并校验 Gson 和 PostgreSQL JDBC。
+
+```powershell
+cd backend
+.\run-java.ps1 -Test
+.\run-java.ps1
+```
+
+也可在安装 Maven 的环境中运行以下命令。
 
 ```bash
 cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-python run.py
+mvn test
+mvn compile exec:java
 ```
+
+测试在回环地址随机端口启动临时服务，用模拟数据验证 API、局部修复和降级，无需真实密钥。开发时请只启动一个后端，Java 版和原 `run.py` 默认都使用 8000 端口。
+
+#### Java 版配置与兼容范围
+
+- 支持现有前端请求及下列 REST 接口。`/docs` 和 `/redoc` 返回静态接口说明。地图请求直接走高德 Web 服务，可用 `HTTPS_PROXY=http://host:port` 配置 HTTP 代理。
+- `LLM_BASE_URL` 填兼容 OpenAI 的基础地址（通常以 `/v1` 结尾）。`LLM_TIMEOUT` 单位为秒。模型不可用时，用高德返回的候选补排，额外文字要求可能无法解析。高德不可用时返回待确认项和估算预算。
+- `RAG_ENABLED=true` 时按场馆名、别名或 POI ID 匹配有效规则。留空 `RAG_DATABASE_URL` 会直接读取 `knowledge/*/manifest.json`，本地引用的 revision 使用审核日期。设置 `postgresql://user:password@host:5432/db` 后读取现有数据库的活动版本。Java 版使用结构化规则，不执行向量检索或语料导入。数据库初始化和导入仍使用原知识库工具。
+- `TRIP_TIMING_ENABLED=true` 返回各规划阶段的 `Server-Timing`。环境变量优先于 `.env`。缺少 Unsplash 密钥时图片地址为 null。
 
 ### 2. 启动前端
 
@@ -127,7 +145,7 @@ npm run dev
 - `LLM_TIMEOUT`
 - `AMAP_API_KEY`
 - `UNSPLASH_ACCESS_KEY`
-- `UNSPLASH_SECRET_KEY`
+- `HTTPS_PROXY`（可选）
 - `HOST`
 - `PORT`
 - `CORS_ORIGINS`
@@ -147,11 +165,14 @@ npm run dev
 - `GET /api/map/weather` 查询天气信息
 - `POST /api/map/route` 获取路线规划结果
 - `GET /api/poi/photo` 获取景点展示图片
+- `GET /api/poi/search` 搜索地点
+- `GET /api/poi/detail/{poi_id}` 查询地点详情
+- `GET /health` 和 `GET /api/map/health` 检查服务状态
 
 ## 适用场景
 
 - 多智能体应用开发示例
-- MCP 工具集成与共享实例设计示例
+- Java 并发查询与故障恢复示例
 - 前后端分离的智能体产品原型
 - 旅行规划与地图服务集成类项目展示
 

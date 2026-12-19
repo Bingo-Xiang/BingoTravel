@@ -46,7 +46,7 @@ class KnowledgeStore:
 
     def connect(self):
         return psycopg.connect(
-            self.dsn, row_factory=dict_row, connect_timeout=4, application_name="binggo-travel-rag",
+            self.dsn, row_factory=dict_row, connect_timeout=4, application_name="bingo-travel-rag",
             options="-c statement_timeout=8000", prepare_threshold=None,
         )
 

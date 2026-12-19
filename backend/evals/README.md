@@ -57,7 +57,7 @@ python -m evals.runner --base-url http://localhost:8000 --start-date 2026-12-14 
 要重建原版报告，可从仓库根目录另建工作树，在其中按 README 安装对应依赖并运行相同命令。将输出 JSON 传给当前版本的 `--compare`。
 
 ```powershell
-git -c core.autocrlf=false worktree add --detach ../binggo-travel-eval-baseline BIngo-travel-eval
+git -c core.autocrlf=false worktree add --detach ../bingo-travel-eval-baseline BIngo-travel-eval
 ```
 
 当前版本的适配器和局部修复测试可在 `backend` 中执行。
