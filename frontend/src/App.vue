@@ -6,9 +6,13 @@
           <span class="brand-eyebrow">Multi-Agent Trip Planner</span>
           <div class="brand-title">bingo-travel</div>
         </div>
+        <nav class="travel-nav" aria-label="行程导航">
+          <router-link to="/">规划旅行</router-link>
+          <router-link to="/history">历史行程</router-link>
+        </nav>
       </a-layout-header>
       <a-layout-content class="app-content">
-        <router-view />
+        <router-view :key="$route.fullPath" />
       </a-layout-content>
       <a-layout-footer class="app-footer">
         bingo-travel 智能旅行助手
@@ -55,6 +59,16 @@ body {
 
 .brand-block {
   color: #fff;
+}
+
+.travel-nav { display: flex; gap: 22px; margin-left: auto; }
+.travel-nav a { color: #e5f4ee; white-space: nowrap; }
+.travel-nav a.router-link-active { color: white; font-weight: 700; text-decoration: underline; text-underline-offset: 6px; }
+@media (max-width: 600px) {
+  .app-header { padding: 0 12px; }
+  .travel-nav { gap: 12px; }
+  .brand-block .brand-eyebrow { display: none; }
+  .brand-block .brand-title { font-size: 19px; }
 }
 
 .brand-eyebrow {

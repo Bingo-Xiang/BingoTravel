@@ -48,7 +48,7 @@
 ## 技术栈
 
 - Frontend: Vue 3, TypeScript, Vite, Ant Design Vue, AMap JS API
-- Backend: Java 21, Spring Boot, Spring Data Redis (Lettuce), LangChain4j, LangGraph4j, Gson, PostgreSQL JDBC
+- Backend: Java 21, Spring Boot, MyBatis-Plus, PostgreSQL, Flyway, Spring Data Redis (Lettuce), LangChain4j, LangGraph4j, Gson
 - Tool Integration: JDK HttpClient, AMap Web Service
 - External Services: AMap, Unsplash
 - LLM Provider: OpenAI-compatible Chat Completions
@@ -113,6 +113,39 @@ mvn spring-boot:run
 ```
 
 测试在回环地址随机端口启动临时服务，用模拟数据验证 API、局部修复和降级，无需真实密钥。开发时请只启动一个后端，Java 版和原 `run.py` 默认都使用 8000 端口。
+
+#### PostgreSQL 行程历史和 Agent 长期偏好
+
+在已有 PostgreSQL 实例中创建一个业务数据库，或复用已有数据库。将下面三项写入本地 `backend/.env`，替换为实际地址和账号。账号需要能创建并管理独立的 `bingo_history` schema。首次启动时 Flyway 执行 `backend/src/main/resources/db/migration` 下的版本迁移。业务库无须 pgvector，和知识库配置 `RAG_DATABASE_URL` 相互独立。
+
+```dotenv
+TRAVEL_DB_URL=jdbc:postgresql://127.0.0.1:5432/bingo_travel
+TRAVEL_DB_USER=bingo
+TRAVEL_DB_PASSWORD=填写本地密码
+```
+
+未设置 URL 时仍支持临时规划，结果只存放在当前标签页。已配置 URL 时应先启动数据库，连接或迁移失败会阻止服务启动，避免历史记录静默丢失。若本机已有 `backend/.tools/pg/data` 便携实例，可在 backend 目录执行 `.\run-postgres.ps1`，该实例仅监听 127.0.0.1:55433。该脚本不会创建新库。请备份业务数据，勿删除该目录。程序、数据库、口令和本地配置不随 Git 提交。
+
+**使用方式**
+
+- 生成成功后，导航栏的「历史行程」可分页查看。保存编辑会新增版本，旧版可以预览并恢复为最新版本。更新或删除时校验版本号，冲突返回 HTTP 409。删除行程会同时删除关联版本。
+- 首页可沿用上次的交通、住宿和兴趣标签。显式输入优先，空标签列表表示无兴趣偏好。关闭「记住」会跳过本次记忆读写；「清除记忆」删除已存偏好，保留独立的行程记录。自由文本不进入长期偏好，但生成结果可能包含饮食等要求。
+- 当前为匿名浏览器模式，按服务器生成的 HttpOnly Cookie 隔离，凭据有效期 365 天。请固定使用同一主机名，清除 Cookie 或更换浏览器后无法找回原记录。共享浏览器的使用者可访问同一历史。生产环境应增加账号认证并使用 HTTPS。
+
+**存储与一致性**
+
+MyBatis-Plus 处理行程主表读写，按所有者和更新时间建立索引。每个版本的快照存入 JSONB。模型和外部 API 调用在事务之外执行。Spring 事务原子保存行程主表、快照及可选偏好，编辑与恢复使用版本条件更新。长期偏好以 PostgreSQL 为准，Redis 用独立的版本键缓存 30 分钟。事务提交后才写缓存。读取时先查数据库中的当前版本，避免并发旧值回填后被继续使用。Redis 未启用或不可用时直接读取 PostgreSQL。
+
+| 接口 | 功能 |
+|---|---|
+| GET /api/trip/history?page=1&size=10 | 分页查询，单页最多 50 条 |
+| GET /api/trip/history/{id} | 读取最新快照，可传 version 查看指定版本 |
+| PUT /api/trip/history/{id}?version=1 | 传入完整行程 JSON，更新可编辑字段 |
+| POST /api/trip/history/{id}/restore?version=2&target=1 | 从版本 1 恢复，创建版本 3 |
+| DELETE /api/trip/history/{id}?version=3 | 删除行程及版本 |
+| GET 或 DELETE /api/trip/memory | 读取或清除长期偏好 |
+
+API 客户端需保留 Cookie。生成接口支持 `use_memory=false`。启用数据库时返回额外字段 `history.id`、`history.version`。本地集成测试使用单独的测试库，设置 `TRAVEL_TEST_URL`（JDBC 地址，库名以 `_test` 结尾）、`TRAVEL_TEST_USER`、`TRAVEL_TEST_PASSWORD`，启动本地 Redis 后执行 `mvn test -Dtest=TripHistoryTest`。
 
 #### Redis 地图缓存
 

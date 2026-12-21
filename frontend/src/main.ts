@@ -9,6 +9,7 @@ import Result from './views/Result.vue'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
+    { path: '/history', name: 'History', component: () => import('./views/History.vue') },
     {
       path: '/',
       name: 'Home',

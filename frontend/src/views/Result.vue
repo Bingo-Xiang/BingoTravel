@@ -3,21 +3,24 @@
     <!-- 页面头部 -->
     <div class="page-header" :class="{ 'editing-header': editMode }">
       <a-button class="back-button" size="large" @click="goBack">
-        ← 返回首页
+        ← {{ historyId ? '历史行程' : '返回首页' }}
       </a-button>
       <a-space size="middle">
-        <a-button v-if="!editMode" @click="toggleEditMode" type="default">
+        <a-popconfirm v-if="preview" title="将此版本恢复为最新版本？现有版本仍会保留。" @confirm="restore">
+          <a-button type="primary" :loading="saving">恢复版本 {{ route.query.version }}</a-button>
+        </a-popconfirm>
+        <a-button v-else-if="tripPlan && !editMode" @click="toggleEditMode" type="default">
           ✏️ 编辑行程
         </a-button>
-        <a-button v-else @click="saveChanges" type="primary">
+        <a-button v-else-if="editMode" @click="saveChanges" type="primary" :loading="saving">
           💾 保存修改
         </a-button>
-        <a-button v-if="editMode" @click="cancelEdit" type="default">
+        <a-button v-if="editMode" @click="cancelEdit" type="default" :disabled="saving">
           ❌ 取消编辑
         </a-button>
 
         <!-- 导出按钮 -->
-        <a-dropdown v-if="!editMode">
+        <a-dropdown v-if="tripPlan && !editMode">
           <template #overlay>
             <a-menu>
               <a-menu-item key="image" @click="exportAsImage">
@@ -35,6 +38,9 @@
       </a-space>
     </div>
 
+    <a-alert v-if="loadError" :message="loadError" type="error" show-icon />
+    <a-spin v-else-if="!tripPlan" tip="读取行程中" />
+    <a-alert v-if="preview" type="info" :message="'正在预览版本 ' + route.query.version + '，最新为版本 ' + version" />
     <div v-if="tripPlan" class="content-wrapper">
       <!-- 侧边导航 -->
       <div class="side-nav">
@@ -353,16 +359,23 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watchEffect } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import AMapLoader from '@amap/amap-jsapi-loader'
 import html2canvas from 'html2canvas'
 import jsPDF from 'jspdf'
-import { fetchAttractionPhoto } from '@/services/api'
+import api, { fetchAttractionPhoto } from '@/services/api'
 import type { TripPlan } from '@/types'
 
 const router = useRouter()
+const route = useRoute()
+const historyId = typeof route.query.id === 'string' ? route.query.id : ''
+const historyPath = '/api/trip/history/' + encodeURIComponent(historyId)
+const version = ref(0)
+const saving = ref(false)
+const loadError = ref('')
 const tripPlan = ref<TripPlan | null>(null)
+const preview = computed(() => Boolean(tripPlan.value && historyId && route.query.version))
 const guideByPoi = computed(() => new Map((tripPlan.value?.venue_evidence ?? [])
   .filter(hit => hit.kind === 'historical_guide' && hit.url.startsWith('https://github.com/yaosenJ/LvBanGPT/blob/'))
   .map(hit => [hit.poi_id, hit])))
@@ -410,9 +423,17 @@ const firstAttractionCenter = computed<[number, number] | null>(() => {
 })
 
 onMounted(async () => {
-  const data = sessionStorage.getItem('tripPlan')
-  if (data) {
-    const plan: TripPlan = JSON.parse(data)
+  try {
+    let plan: TripPlan
+    if (historyId) {
+      const { data } = await api.get(historyPath, { params: { version: route.query.version } })
+      plan = data.data.plan
+      version.value = data.data.current_version
+    } else {
+      const saved = sessionStorage.getItem('tripPlan')
+      if (!saved) { loadError.value = '请先生成旅行计划或从历史行程中打开'; return }
+      plan = JSON.parse(saved)
+    }
     plan.budget ??= { total_attractions: 0, total_hotels: 0, total_meals: 0, total_transportation: 0, total: 0 }
     plan.days.forEach((day, index) => {
       day.lodging_cost ??= index < plan.days.length - 1 ? day.hotel?.estimated_cost ?? 0 : 0
@@ -424,11 +445,24 @@ onMounted(async () => {
     void loadAttractionPhotos()
     await nextTick()
     initMap()
+  } catch (e: any) {
+    loadError.value = e.response?.data?.detail || '无法打开行程，请从历史行程重试'
   }
 })
 
 const goBack = () => {
-  router.push('/')
+  router.push(historyId ? '/history' : '/')
+}
+
+async function restore() {
+  saving.value = true
+  try {
+    await api.post(historyPath + '/restore', null, { params: { version: version.value, target: route.query.version } })
+    message.success('已恢复为新版本')
+    await router.replace({ path: '/result', query: { id: historyId } })
+  } catch (e: any) {
+    message.error(e.response?.data?.detail || '恢复失败，请稍后重试')
+  } finally { saving.value = false }
 }
 
 // 滚动到指定区域
@@ -452,9 +486,9 @@ const toggleEditMode = () => {
 }
 
 // 保存修改
-const saveChanges = () => {
+const saveChanges = async () => {
   const plan = tripPlan.value
-  if (!plan) return
+  if (!plan || saving.value) return
   for (const day of plan.days) {
     if (day.attractions.some(item => !item.name.trim() || !item.visit_duration) ||
         day.meals.some(meal => !meal.name.trim())) {
@@ -468,12 +502,17 @@ const saveChanges = () => {
       return
     }
   }
+  saving.value = true
   try {
-    sessionStorage.setItem('tripPlan', JSON.stringify(plan))
-  } catch {
-    message.error('浏览器存储不可用，请检查剩余空间后重试')
+    if (historyId) {
+      const { data } = await api.put(historyPath, plan, { params: { version: version.value } })
+      version.value = data.data.version
+      tripPlan.value = data.data.plan
+    } else sessionStorage.setItem('tripPlan', JSON.stringify(plan))
+  } catch (e: any) {
+    message.error(e.response?.data?.detail || '保存失败，请稍后重试')
     return
-  }
+  } finally { saving.value = false }
   editMode.value = false
   message.success('修改已保存')
 

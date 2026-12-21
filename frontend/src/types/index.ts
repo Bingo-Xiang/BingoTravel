@@ -109,6 +109,7 @@ export interface VenueNotice {
 }
 
 export interface TripFormData {
+  use_memory?: boolean
   city: string
   start_date: string
   end_date: string
@@ -120,6 +121,7 @@ export interface TripFormData {
 }
 
 export interface TripPlanResponse {
+  history?: { id: string; version: number }
   success: boolean
   message: string
   data?: TripPlan

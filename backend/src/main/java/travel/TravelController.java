@@ -19,11 +19,36 @@ class TravelController {
     private final Providers api;
     private final ExecutorService lookups;
     private final AttractionRag rag;
+    private final TripHistory history;
+    private final AgentMemory memory;
 
-    TravelController(Providers api, ExecutorService lookups, AttractionRag rag) {
+    TravelController(Providers api, ExecutorService lookups, AttractionRag rag,
+                     Optional<TripHistory> history, Optional<AgentMemory> memory) {
         this.api = api;
         this.lookups = lookups;
         this.rag = rag;
+        this.history=history.orElse(null);
+        this.memory=memory.orElse(null);
+    }
+
+    private String owner(HttpServletRequest req,HttpServletResponse res) {
+        if (history==null)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"未配置行程数据库");
+        res.setHeader("Cache-Control","private, no-store");
+        if (req.getCookies()!=null) for (var cookie:req.getCookies()) {
+            if (cookie.getName().equals("bingo_traveler") && cookie.getValue().matches("[a-f0-9]{64}"))
+                return KnowledgeIndex.hash(cookie.getValue());
+        }
+        String token=(UUID.randomUUID().toString()+UUID.randomUUID()).replace("-","");
+        var cookie=ResponseCookie.from("bingo_traveler",token).path("/api").httpOnly(true)
+                .secure(req.isSecure()).sameSite("Lax").maxAge(java.time.Duration.ofDays(365)).build();
+        res.addHeader(HttpHeaders.SET_COOKIE,cookie.toString());
+        return KnowledgeIndex.hash(token);
+    }
+
+    @ExceptionHandler({org.springframework.dao.DataAccessException.class,org.springframework.transaction.TransactionException.class})
+    ResponseEntity<JsonObject> dbError() {
+        return ResponseEntity.status(503).body(obj("detail","行程数据库暂不可用，请稍后重试"));
     }
 
     private JsonObject ok(String message,Object data) {
@@ -31,8 +56,9 @@ class TravelController {
     }
 
     private JsonObject readBody(HttpServletRequest request) throws IOException {
-        byte[] bytes = request.getInputStream().readNBytes(65537);
-        if (bytes.length>65536) throw new IllegalArgumentException("请求体过大");
+        int limit=request.getMethod().equals("PUT")?2097152:65536;
+        byte[] bytes = request.getInputStream().readNBytes(limit+1);
+        if (bytes.length>limit) throw new IllegalArgumentException("请求体过大");
         var data = JSON.fromJson(new String(bytes,StandardCharsets.UTF_8),JsonObject.class);
         if (data==null) throw new IllegalArgumentException("缺少请求体");
         return data;
@@ -72,6 +98,12 @@ class TravelController {
                 GET /health | /api/trip/health | /api/map/health | /api/rag/health | /api/cache/health
                 POST /api/trip/plan
                 {"city":"北京","start_date":"2026-12-20","end_date":"2026-12-20","travel_days":1,"transportation":"公共交通","accommodation":"民宿","preferences":[],"free_text_input":""}
+                GET /api/trip/history?page=1&amp;size=10
+                GET /api/trip/history/{id}?version=1
+                PUT /api/trip/history/{id}?version=1 (完整行程 JSON)
+                POST /api/trip/history/{id}/restore?version=2&amp;target=1
+                DELETE /api/trip/history/{id}?version=3
+                GET | DELETE /api/trip/memory
                 GET /api/map/poi?city=北京&amp;keywords=故宫&amp;citylimit=true
                 GET /api/map/weather?city=北京
                 POST /api/map/route
@@ -104,13 +136,68 @@ class TravelController {
                 "tool_preview",List.of("place/text","place/detail","weather/weatherInfo","direction"));
     }
 
+    @GetMapping("/api/trip/memory")
+    JsonObject preferences(HttpServletRequest req,HttpServletResponse res) {
+        if (history==null) return ok("未启用持久化",obj("enabled",false));
+        String key=owner(req,res);
+        return ok("旅行偏好",obj("enabled",true,"memory",memory.load(key)));
+    }
+
+    @DeleteMapping("/api/trip/memory")
+    JsonObject forget(HttpServletRequest req,HttpServletResponse res) {
+        String key=owner(req,res);
+        memory.clear(key);
+        return ok("已清除偏好",null);
+    }
+
+    @GetMapping("/api/trip/history")
+    JsonObject trips(HttpServletRequest req,HttpServletResponse res,@RequestParam(defaultValue="1") int page,
+                     @RequestParam(defaultValue="10") int size) {
+        String key=owner(req,res);
+        return ok("历史行程",history.list(key,page,size));
+    }
+
+    @GetMapping("/api/trip/history/{id}")
+    JsonObject trip(HttpServletRequest req,HttpServletResponse res,@PathVariable String id,
+                    @RequestParam(required=false) Integer version) {
+        String key=owner(req,res);
+        return ok("行程详情",history.detail(key,id,version));
+    }
+
+    @PutMapping("/api/trip/history/{id}")
+    JsonObject update(HttpServletRequest req,HttpServletResponse res,@PathVariable String id,
+                      @RequestParam int version) throws IOException {
+        String key=owner(req,res);
+        return ok("已保存",history.revise(key,id,version,readBody(req),null));
+    }
+
+    @PostMapping("/api/trip/history/{id}/restore")
+    JsonObject restore(HttpServletRequest req,HttpServletResponse res,@PathVariable String id,
+                       @RequestParam int version,@RequestParam int target) {
+        String key=owner(req,res);
+        return ok("已恢复为新版本",history.revise(key,id,version,null,target));
+    }
+
+    @DeleteMapping("/api/trip/history/{id}")
+    JsonObject remove(HttpServletRequest req,HttpServletResponse res,@PathVariable String id,@RequestParam int version) {
+        String key=owner(req,res);
+        history.delete(key,id,version);
+        return ok("已删除",null);
+    }
+
     @PostMapping("/api/trip/plan")
     JsonObject plan(HttpServletRequest request,HttpServletResponse response) throws IOException {
-        var planner = new Planner(api,readBody(request),lookups);
+        var input=readBody(request);
+        String key=history==null?null:owner(request,response);
+        if (key!=null) memory.apply(key,input);
+        if (str(input,"city").length()>120) throw new IllegalArgumentException("城市名过长");
+        var planner = new Planner(api,input,lookups);
         var result = planner.plan(rag);
         if (Boolean.parseBoolean(api.setting("TRIP_TIMING_ENABLED","false")))
             response.setHeader("Server-Timing",String.join(", ",planner.timings));
-        return ok("旅行计划已生成",result);
+        var reply=ok("旅行计划已生成",result);
+        if (key!=null) reply.add("history",history.create(key,result,planner.request,AgentMemory.enabled(input)));
+        return reply;
     }
 
     @GetMapping({"/api/map/poi","/api/poi/search"})

@@ -143,6 +143,15 @@
           </a-row>
         </div>
 
+        <a-space v-if="storageEnabled" wrap style="margin-bottom: 24px">
+          <a-switch v-model:checked="remember" aria-label="记住旅行偏好" />
+          <span>记住交通、住宿和兴趣偏好</span>
+          <a-tag v-if="loadedMemory" color="cyan">已沿用上次偏好</a-tag>
+          <a-popconfirm v-if="hasMemory" title="清除已记住的偏好？历史行程会保留。" @confirm="forget">
+            <a-button type="link">清除记忆</a-button>
+          </a-popconfirm>
+        </a-space>
+
         <!-- 第三步:额外要求 -->
         <div class="form-section">
           <div class="section-header">
@@ -204,10 +213,10 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { generateTripPlan } from '@/services/api'
+import api, { generateTripPlan } from '@/services/api'
 import type { TripFormData } from '@/types'
 import type { Dayjs } from 'dayjs'
 
@@ -231,6 +240,47 @@ const formData = reactive<TripFormState>({
   preferences: [],
   free_text_input: ''
 })
+
+const storageEnabled = ref(false)
+const hasMemory = ref(false)
+const loadedMemory = ref(false)
+const remember = ref(localStorage.getItem('bingo.remember') !== 'off')
+watch(remember, value => {
+  localStorage.setItem('bingo.remember', value ? 'on' : 'off')
+  if (!value && loadedMemory.value) {
+    formData.transportation = '公共交通'
+    formData.accommodation = '经济型酒店'
+    formData.preferences = []
+  }
+})
+
+const preferencesKey = () => JSON.stringify([formData.transportation, formData.accommodation, formData.preferences])
+watch(preferencesKey, () => { loadedMemory.value = false }, { flush: 'sync' })
+onMounted(async () => {
+  const initial = preferencesKey()
+  try {
+    const { data } = await api.get('/api/trip/memory', { timeout: 6000 })
+    storageEnabled.value = data.data.enabled
+    const prefs = data.data.memory
+    hasMemory.value = Boolean(prefs?.transportation)
+    if (!remember.value || !hasMemory.value || initial !== preferencesKey() || loading.value) return
+    formData.transportation = prefs.transportation
+    formData.accommodation = prefs.accommodation
+    formData.preferences = prefs.preferences
+    loadedMemory.value = true
+  } catch {
+    message.warning('旅行偏好暂时无法读取')
+  }
+})
+
+async function forget() {
+  try {
+    await api.delete('/api/trip/memory')
+    hasMemory.value = false
+    remember.value = false
+    message.success('已清除长期偏好')
+  } catch { message.error('清除失败，请稍后重试') }
+}
 
 // 监听日期变化,自动计算旅行天数
 watch([() => formData.start_date, () => formData.end_date], ([start, end]) => {
@@ -278,6 +328,7 @@ const handleSubmit = async () => {
 
   try {
     const requestData: TripFormData = {
+      use_memory: remember.value,
       city: formData.city,
       start_date: formData.start_date.format('YYYY-MM-DD'),
       end_date: formData.end_date.format('YYYY-MM-DD'),
@@ -295,13 +346,13 @@ const handleSubmit = async () => {
     loadingStatus.value = '✅ 完成!'
 
     if (response.success && response.data) {
-      sessionStorage.setItem('tripPlan', JSON.stringify(response.data))
+      if (!response.history) sessionStorage.setItem('tripPlan', JSON.stringify(response.data))
 
       message.success('旅行计划生成成功!')
 
       // 短暂延迟后跳转
       setTimeout(() => {
-        router.push('/result')
+        router.push({ path: '/result', query: { id: response.history?.id } })
       }, 500)
     } else {
       message.error(response.message || '生成失败')

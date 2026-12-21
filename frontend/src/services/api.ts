@@ -8,6 +8,7 @@ const useDevProxy = import.meta.env.DEV && localBackends.includes(configuredBase
 export const API_BASE_URL = useDevProxy ? '' : configuredBase
 
 const apiClient = axios.create({
+  withCredentials: true,
   baseURL: API_BASE_URL,
   timeout: 120000, // 2分钟超时
   headers: {
@@ -18,7 +19,6 @@ const apiClient = axios.create({
 // 请求拦截器
 apiClient.interceptors.request.use(
   (config) => {
-    console.log('发送请求:', config.method?.toUpperCase(), config.url)
     return config
   },
   (error) => {
@@ -30,7 +30,6 @@ apiClient.interceptors.request.use(
 // 响应拦截器
 apiClient.interceptors.response.use(
   (response) => {
-    console.log('收到响应:', response.status, response.config.url)
     return response
   },
   (error) => {
