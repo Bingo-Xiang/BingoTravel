@@ -1,6 +1,10 @@
 package travel;
 
 import com.google.gson.*;
+import dev.langchain4j.model.openai.OpenAiChatModel;
+import dev.langchain4j.http.client.jdk.JdkHttpClientBuilder;
+import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.UserMessage;
 import java.net.*;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
@@ -157,13 +161,16 @@ class Providers {
         if (!hasModel()) throw new IllegalStateException();
         String url = setting("LLM_BASE_URL",setting("OPENAI_BASE_URL","https://api.openai.com/v1"));
         String model = setting("LLM_MODEL_ID",setting("OPENAI_MODEL","gpt-4"));
-        var body = obj("model",model,"messages",List.of(obj("role","system","content",prompt),
-                obj("role","user","content",JSON.toJson(context))));
-        var response = send(HttpRequest.newBuilder(URI.create(url.replaceAll("/+$","")+"/chat/completions"))
+        var transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5));
+        client.proxy().ifPresent(transport::proxy);
+        var chat = OpenAiChatModel.builder()
+                .httpClientBuilder(new JdkHttpClientBuilder().httpClientBuilder(transport))
+                .baseUrl(url).modelName(model).maxRetries(0)
+                .apiKey(setting("LLM_API_KEY",setting("OPENAI_API_KEY","")))
                 .timeout(timeout((long)(1000*Double.parseDouble(setting("LLM_TIMEOUT","60")))))
-                .header("Authorization","Bearer "+setting("LLM_API_KEY",setting("OPENAI_API_KEY","")))
-                .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(body))).build());
-        String content = str(rows(response,"choices").get(0).getAsJsonObject("message"),"content");
+                .build();
+        String content = chat.chat(SystemMessage.from(prompt),UserMessage.from(JSON.toJson(context)))
+                .aiMessage().text().strip();
         return Objects.requireNonNull(JSON.fromJson(content.replaceFirst("^```(?:json)?\\s*","")
                 .replaceFirst("```$",""),JsonObject.class));
     }

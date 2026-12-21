@@ -1,7 +1,6 @@
 package travel;
 
 import com.google.gson.*;
-import java.nio.file.*;
 import java.time.LocalDate;
 import java.util.*;
 import static travel.Json.*;
@@ -18,53 +17,10 @@ final class Venues {
                 .toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]","");
     }
 
-    private void database(String dsn, String city, List<String> dates) throws java.sql.SQLException {
-        var uri = java.net.URI.create(dsn.replaceFirst("^jdbc:",""));
-        var props = new Properties();
-        if (uri.getRawUserInfo()!=null) {
-            String[] auth = uri.getRawUserInfo().split(":",2);
-            for (int i=0;i<auth.length;i++)
-                props.setProperty(i==0?"user":"password",java.net.URLDecoder.decode(auth[i].replace("+","%2B"),java.nio.charset.StandardCharsets.UTF_8));
-        }
-        props.setProperty("connectTimeout","4");
-        props.setProperty("socketTimeout","8");
-        String url = "jdbc:postgresql://"+uri.getHost()+(uri.getPort()<0?"":":"+uri.getPort())+uri.getRawPath()
-                +(uri.getRawQuery()==null?"":"?"+uri.getRawQuery());
-        String sql = "SELECT r.revision,r.metadata FROM travel_knowledge_source s JOIN travel_knowledge_revision r "
-                +"ON r.source_id=s.source_id AND r.revision=s.active_revision WHERE NOT s.archived "
-                +"AND r.city=? AND r.valid_until>=? AND r.valid_from<=? ORDER BY r.source_id";
-        try (var conn = java.sql.DriverManager.getConnection(url,props); var stmt = conn.prepareStatement(sql)) {
-            stmt.setQueryTimeout(8);
-            stmt.setString(1,normalize(city).replaceFirst("市$",""));
-            stmt.setDate(2,java.sql.Date.valueOf(dates.get(0)));
-            stmt.setDate(3,java.sql.Date.valueOf(dates.get(dates.size()-1)));
-            try (var rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    var source = JSON.fromJson(rs.getString("metadata"),JsonObject.class);
-                    source.addProperty("revision",rs.getString("revision"));
-                    sources.put(required(source,"id"),source);
-                }
-            }
-        }
-    }
+    final Map<String,String> resolved = new LinkedHashMap<>();
 
-    private void manifests(String city) throws java.io.IOException {
-        try (var files = Files.find(Path.of("knowledge"),2,(p,a)->p.endsWith("manifest.json"))) {
-            for (Path file : (Iterable<Path>)files::iterator) {
-                for (var source : JSON.fromJson(Files.readString(file),JsonObject[].class)) {
-                    if (!str(source,"city").replaceFirst("市$","").equals(city.replaceFirst("市$",""))) continue;
-                    source.addProperty("revision",str(source,"reviewed_on"));
-                    sources.put(required(source,"id"),source);
-                }
-            }
-        }
-    }
-
-    void load(String city, List<String> dates, Map<String,JsonObject> places, String dsn)
-            throws java.io.IOException, java.sql.SQLException {
-        if (places.isEmpty()) return;
-        if (dsn.isEmpty()) manifests(city);
-        else database(dsn,city,dates);
+    void load(List<String> dates, Map<String,JsonObject> places, Collection<JsonObject> records) {
+        for (var source : records) sources.put(str(source,"id"),source);
         places.forEach((id,p)-> {
             var matches = new ArrayList<JsonObject>();
             String name = normalize(str(p,"name"));
@@ -77,6 +33,7 @@ final class Venues {
             Set<String> ids = new HashSet<>();
             for (var source : matches) ids.add(str(source,"venue_id"));
             matches.clear();
+            if (ids.size()==1) resolved.put(id,ids.iterator().next());
             if (ids.size()==1) for (var source : sources.values())
                 if (ids.contains(str(source,"venue_id"))) matches.add(source);
             for (String day : dates) evaluate(day,id,str(p,"name"),matches);

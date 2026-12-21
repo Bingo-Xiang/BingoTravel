@@ -1,6 +1,6 @@
 # bingo-travel 智能旅行助手
 
-一个基于 Java 11 和 Vue 3 构建的旅行规划系统，围绕景点搜索、天气查询、酒店推荐与行程规划四类任务组织协作流程，生成可编辑、可导出的完整旅行方案。
+一个基于 Java 21 和 Vue 3 构建的旅行规划系统，围绕景点搜索、天气查询、酒店推荐与行程规划四类任务组织协作流程，生成可编辑、可导出的完整旅行方案。
 
 ## 项目概述
 
@@ -25,9 +25,9 @@
 
 ### 后端
 
-- JDK 自带的 `HttpServer` 提供 HTTP 接口，Gson 处理 JSON
-- `CompletableFuture` 与请求级规划器 组织并行查询、结构化规划、规则校验和局部修复
-- `HttpClient` 调用高德 Web 服务、兼容 OpenAI 的模型和 Unsplash
+- Spring Boot 3.5.16、Spring MVC 和内嵌 Tomcat 提供 HTTP 接口，Gson 处理 JSON
+- LangGraph4j 1.9.15 编排需求解析、并行查询、知识检索、规划校验和单次修复，查询节点内使用 `CompletableFuture`
+- LangChain4j 1.25.0 调用兼容 OpenAI 的聊天模型，本地 BGE 中文模型为景点资料生成向量。高德与 Unsplash 使用 `HttpClient`
 - 模型只选择候选 ID，后端补全已验证的地点和坐标
 
 ### 前端
@@ -42,12 +42,13 @@
 1. **景点 · 有界 ReAct**。先用用户偏好查候选，结果为空时由模型决定是否改写一次关键词。坐标缺失时根据 POI ID 查询详情，核验成功后才纳入候选。
 2. **天气 · 工具查询与日期校验**。查询失败时重试一次，将有效预报按日期匹配到行程。缺失预报以待确认状态显示。
 3. **酒店 · 规则排序与回退查询**。优先按住宿偏好查找，空结果时改用通用酒店关键词。候选价格和房态待确认。
-4. **规划 · Plan-and-Solve 与规则 Reflection**。生成逐日 POI ID 后检查日期、候选范围和景点重复。模型最多修复一次有问题的日期，其余日期保留。仍有问题时根据可核验候选补排。
+4. **景点知识检索**。按城市、场馆和出行日期筛选资料。向量与关键词混合排序，规划和修复时传入匹配的原文片段。闭馆由结构化规则校验。
+5. **规划 · Plan-and-Solve 与规则 Reflection**。生成逐日 POI ID 后检查日期、候选范围和景点重复。模型最多修复一次有问题的日期，其余日期保留。仍有问题时根据可核验候选补排。
 
 ## 技术栈
 
 - Frontend: Vue 3, TypeScript, Vite, Ant Design Vue, AMap JS API
-- Backend: Java 11+, Gson, PostgreSQL JDBC
+- Backend: Java 21, Spring Boot, LangChain4j, LangGraph4j, Gson, PostgreSQL JDBC
 - Tool Integration: JDK HttpClient, AMap Web Service
 - External Services: AMap, Unsplash
 - LLM Provider: OpenAI-compatible Chat Completions
@@ -93,9 +94,9 @@
 
 ### 1. 启动 Java 后端
 
-需要 JDK 11 或更高版本。Java 服务独立运行，无需 Python 环境。已有 `backend/.env` 时直接复用，首次配置请从 `.env.example` 复制并填写高德 Web 服务密钥。前端地图使用单独的 JS API 密钥。
+需要 JDK 21 和 Maven 3.9+。Java 服务独立运行，无需 Python 环境。已有 `backend/.env` 时直接复用，首次配置请从 `.env.example` 复制并填写高德 Web 服务密钥。前端地图使用单独的 JS API 密钥。
 
-Windows PowerShell 在项目根目录运行以下命令。脚本优先使用 `JAVA_HOME`，首次运行会从 Maven Central 下载并校验 Gson 和 PostgreSQL JDBC。
+Windows PowerShell 在项目根目录运行以下命令。脚本优先使用 `backend/.tools` 中解压的 `jdk21*` 和 `apache-maven-*`，也支持系统 `JAVA_HOME` 与 PATH 中的 Maven。首次构建会从 Maven Central 下载依赖和中文模型。
 
 ```powershell
 cd backend
@@ -108,7 +109,7 @@ cd backend
 ```bash
 cd backend
 mvn test
-mvn compile exec:java
+mvn spring-boot:run
 ```
 
 测试在回环地址随机端口启动临时服务，用模拟数据验证 API、局部修复和降级，无需真实密钥。开发时请只启动一个后端，Java 版和原 `run.py` 默认都使用 8000 端口。
@@ -117,7 +118,7 @@ mvn compile exec:java
 
 - 支持现有前端请求及下列 REST 接口。`/docs` 和 `/redoc` 返回静态接口说明。地图请求直接走高德 Web 服务，可用 `HTTPS_PROXY=http://host:port` 配置 HTTP 代理。
 - `LLM_BASE_URL` 填兼容 OpenAI 的基础地址（通常以 `/v1` 结尾）。`LLM_TIMEOUT` 单位为秒。模型不可用时，用高德返回的候选补排，额外文字要求可能无法解析。高德不可用时返回待确认项和估算预算。
-- `RAG_ENABLED=true` 时按场馆名、别名或 POI ID 匹配有效规则。留空 `RAG_DATABASE_URL` 会直接读取 `knowledge/*/manifest.json`，本地引用的 revision 使用审核日期。设置 `postgresql://user:password@host:5432/db` 后读取现有数据库的活动版本。Java 版使用结构化规则，不执行向量检索或语料导入。数据库初始化和导入仍使用原知识库工具。
+- 默认启用景点知识库。首次启动时导入 `knowledge/*/manifest.json` 和 Markdown，生成本地向量索引。可选读取已有 PostgreSQL 活动版本。配置、问答示例和资料更新方法见[Java 景点 RAG](backend/knowledge/JAVA-RAG.md)。
 - `TRIP_TIMING_ENABLED=true` 返回各规划阶段的 `Server-Timing`。环境变量优先于 `.env`。缺少 Unsplash 密钥时图片地址为 null。
 
 ### 2. 启动前端
@@ -159,6 +160,9 @@ npm run dev
 
 主要接口包括：
 
+- `GET /api/rag/health` 查看索引状态
+- `POST /api/rag/search` 检索景点资料
+- `POST /api/rag/ask` 生成带引用的景点回答
 - `POST /api/trip/plan` 生成旅行计划
 - `GET /api/trip/health` 检查旅行规划服务状态
 - `GET /api/map/poi` 搜索景点信息
