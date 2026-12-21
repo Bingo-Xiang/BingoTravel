@@ -119,6 +119,7 @@ mvn spring-boot:run
 - 支持现有前端请求及下列 REST 接口。`/docs` 和 `/redoc` 返回静态接口说明。地图请求直接走高德 Web 服务，可用 `HTTPS_PROXY=http://host:port` 配置 HTTP 代理。
 - `LLM_BASE_URL` 填兼容 OpenAI 的基础地址（通常以 `/v1` 结尾）。`LLM_TIMEOUT` 单位为秒。模型不可用时，用高德返回的候选补排，额外文字要求可能无法解析。高德不可用时返回待确认项和估算预算。
 - 默认启用景点知识库。首次启动时导入 `knowledge/*/manifest.json` 和 Markdown，生成本地向量索引。可选读取已有 PostgreSQL 活动版本。配置、问答示例和资料更新方法见[Java 景点 RAG](backend/knowledge/JAVA-RAG.md)。
+- 可选接入 [LvBanGPT 攻略](backend/knowledge/JAVA-RAG.md#lvbangpt-攻略)。在 backend 目录运行 `.\install-lvban.ps1` 下载到本地，重启后可通过原检索、问答和行程接口使用。仓库不包含 PDF。
 - `TRIP_TIMING_ENABLED=true` 返回各规划阶段的 `Server-Timing`。环境变量优先于 `.env`。缺少 Unsplash 密钥时图片地址为 null。
 
 ### 2. 启动前端

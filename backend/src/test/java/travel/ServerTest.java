@@ -20,7 +20,8 @@ public final class ServerTest {
     static class Fixture extends Providers {
         AtomicInteger forecasts = new AtomicInteger(), repairs = new AtomicInteger();
         Fixture() {
-            super(Map.of("AMAP_API_KEY","fixture","LLM_API_KEY","fixture","RAG_ENABLED","true","TRIP_TIMING_ENABLED","true"));
+            super(Map.of("AMAP_API_KEY","fixture","LLM_API_KEY","fixture","RAG_ENABLED","true","TRIP_TIMING_ENABLED","true",
+                    "LVBAN_ENABLED","false"));
         }
 
         @Override JsonObject send(HttpRequest req) {

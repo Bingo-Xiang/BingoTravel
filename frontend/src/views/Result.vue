@@ -224,6 +224,14 @@
                         </div>
                       </div>
 
+                      <p v-if="item.poi_id && guideByPoi.has(item.poi_id)">
+                        历史攻略 ·
+                        <a :href="guideByPoi.get(item.poi_id)?.url" target="_blank" rel="noopener noreferrer">
+                          {{ guideByPoi.get(item.poi_id)?.title }} 第 {{ guideByPoi.get(item.poi_id)?.page }} 页
+                        </a>
+                        <br><small>票价和开放时间请以景区最新公告为准。</small>
+                      </p>
+
                       <!-- 编辑模式下可编辑的字段 -->
                       <div v-if="editMode">
                         <a-input v-if="!item.poi_id" v-model:value="item.name" placeholder="手动添加的景点名称" />
@@ -355,6 +363,9 @@ import type { TripPlan } from '@/types'
 
 const router = useRouter()
 const tripPlan = ref<TripPlan | null>(null)
+const guideByPoi = computed(() => new Map((tripPlan.value?.venue_evidence ?? [])
+  .filter(hit => hit.kind === 'historical_guide' && hit.url.startsWith('https://github.com/yaosenJ/LvBanGPT/blob/'))
+  .map(hit => [hit.poi_id, hit])))
 const venueSourcesById = computed(() => new Map((tripPlan.value?.sources ?? []).map(source => [source.id, source])))
 const editMode = ref(false)
 const originalPlan = ref<TripPlan | null>(null)

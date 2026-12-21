@@ -78,7 +78,17 @@ export interface TripPlan {
   budget?: Budget
   warnings?: string[]
   venue_notices?: VenueNotice[]
+  venue_evidence?: VenueEvidence[]
   sources?: VenueCitation[]
+}
+
+export interface VenueEvidence {
+  poi_id: string
+  chunk_id: string
+  kind?: 'historical_guide'
+  title: string
+  page?: number
+  url: string
 }
 
 export interface VenueCitation {
