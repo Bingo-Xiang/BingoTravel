@@ -48,7 +48,7 @@
 ## 技术栈
 
 - Frontend: Vue 3, TypeScript, Vite, Ant Design Vue, AMap JS API
-- Backend: Java 21, Spring Boot, LangChain4j, LangGraph4j, Gson, PostgreSQL JDBC
+- Backend: Java 21, Spring Boot, Spring Data Redis (Lettuce), LangChain4j, LangGraph4j, Gson, PostgreSQL JDBC
 - Tool Integration: JDK HttpClient, AMap Web Service
 - External Services: AMap, Unsplash
 - LLM Provider: OpenAI-compatible Chat Completions
@@ -113,6 +113,21 @@ mvn spring-boot:run
 ```
 
 测试在回环地址随机端口启动临时服务，用模拟数据验证 API、局部修复和降级，无需真实密钥。开发时请只启动一个后端，Java 版和原 `run.py` 默认都使用 8000 端口。
+
+#### Redis 地图缓存
+
+在 `backend/.env` 设置 `REDIS_ENABLED=true`，重启后端。未设置时默认关闭。已有 Redis 可直接配置 `REDIS_HOST`、`REDIS_PORT`、`REDIS_DATABASE`、`REDIS_USERNAME`、`REDIS_PASSWORD` 和 `REDIS_SSL`。本地开发可在 backend 目录选择一种启动方式。
+
+- Docker 环境运行 `docker compose -f compose.redis.yml up -d`。停止时使用 `docker compose -f compose.redis.yml down`。
+- Windows 已安装 redis-server.exe，或已将便携版解压到 `.tools/redis/<版本目录>/` 时，在独立 PowerShell 窗口运行 `.\run-redis.ps1`。Ctrl+C 停止。脚本不安装系统服务。
+
+两种开发配置均只将 6379 端口开放给本机，内存上限 128 MB，使用 allkeys-lru 淘汰，关闭持久化。开发配置未设密码，同机其他用户也可以访问。部署到共享环境时应使用专用实例、凭据和网络隔离。
+
+行程及地图接口共用 Cache Aside 缓存。高德地点搜索缓存 6 小时，酒店候选 30 分钟，POI 详情 12 小时，天气 10 分钟。成功的空结果保留 60 秒。各类 TTL 额外增加 0 至 10% 的随机时间。API 错误不缓存。缓存键包含 `REDIS_PREFIX`、查询类型和参数摘要，修改前缀可隔离环境。路线、用户行程和模型回答不写入 Redis。
+
+同一键首次未命中时使用带 25 秒租期的 Redis 锁，获取后再次检查缓存。Lua 校验持有者后原子写入并释放锁。其他请求最多等待约 2 秒再自行回源。连接或命令超时默认 350 毫秒，异常后 5 秒内直接访问高德。上游过慢、Redis 故障或锁被淘汰时可能有重复回源。
+
+访问 `GET /api/cache/health` 检查 ready、disabled 或 degraded。hits 表示命中次数，empty_hits 是其中的空结果，loads 是持锁回源次数，waits 是发生锁竞争的请求数，bypasses 是超时或故障直连次数，errors 是 Redis 访问异常次数。计数按后端进程统计，重启归零。用本机独立测试实例执行 `mvn test "-Dredis.real=true" "-Dredis.port=6379"` 可验证并发、TTL 和异常回退，测试使用模拟高德数据。
 
 #### Java 版配置与兼容范围
 

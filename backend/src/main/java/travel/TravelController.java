@@ -62,11 +62,14 @@ class TravelController {
     @GetMapping("/health")
     JsonObject health() { return obj("service","bingo-travel","version","1.0.0","status","healthy"); }
 
+    @GetMapping("/api/cache/health")
+    JsonObject cacheHealth() { return api.cacheHealth(); }
+
     @GetMapping(value={"/docs","/redoc"},produces=MediaType.TEXT_HTML_VALUE)
     String docs() {
         return """
                 <meta charset="utf-8"><title>bingo-travel API</title><h1>bingo-travel API</h1><pre>
-                GET /health | /api/trip/health | /api/map/health | /api/rag/health
+                GET /health | /api/trip/health | /api/map/health | /api/rag/health | /api/cache/health
                 POST /api/trip/plan
                 {"city":"北京","start_date":"2026-12-20","end_date":"2026-12-20","travel_days":1,"transportation":"公共交通","accommodation":"民宿","preferences":[],"free_text_input":""}
                 GET /api/map/poi?city=北京&amp;keywords=故宫&amp;citylimit=true

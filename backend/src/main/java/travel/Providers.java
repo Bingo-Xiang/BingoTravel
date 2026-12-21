@@ -15,6 +15,20 @@ import static travel.Json.*;
 class Providers {
     private final HttpClient client;
     final Map<String,String> config;
+    private TravelCache cache = new TravelCache(null,"");
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void configureCache(org.springframework.data.redis.core.StringRedisTemplate redis) {
+        if (Boolean.parseBoolean(setting("REDIS_ENABLED","false")))
+            cache=new TravelCache(redis,setting("REDIS_PREFIX","bingo-travel:v1"));
+    }
+
+    JsonObject cacheHealth() { return cache.health(); }
+
+    private JsonObject cached(TravelCache.Kind kind,java.util.function.Supplier<JsonObject> loader,String... args) {
+        if (setting("AMAP_API_KEY","").isEmpty()) throw new IllegalStateException("地图服务未配置");
+        return cache.get(kind,loader,args);
+    }
     private final ThreadLocal<Long> deadline = new ThreadLocal<>();
 
     <T> T within(long end, java.util.function.Supplier<T> task) {
@@ -75,7 +89,8 @@ class Providers {
     }
 
     JsonObject detail(String id) {
-        return rows(amap("place/detail","id",id,"extensions","all"),"pois").stream()
+        var data=cached(TravelCache.Kind.DETAIL,()->amap("place/detail","id",id,"extensions","all"),id);
+        return rows(data,"pois").stream()
                 .filter(p -> id.equals(str(p,"id"))).findFirst().orElseThrow();
     }
 
@@ -89,7 +104,9 @@ class Providers {
     }
 
     List<JsonObject> search(String city, String keyword, boolean limit, boolean hotel) {
-        var data = amap("place/text","city",city,"citylimit",String.valueOf(limit),"keywords",keyword,"offset","12");
+        var data = cached(hotel?TravelCache.Kind.HOTEL:TravelCache.Kind.POI,
+                ()->amap("place/text","city",city,"citylimit",String.valueOf(limit),"keywords",keyword,"offset","12"),
+                city,keyword,String.valueOf(limit));
         List<JsonObject> result = new ArrayList<>();
         for (var p : rows(data,"pois")) {
             String id = str(p,"id"), name = str(p,"name");
@@ -111,8 +128,10 @@ class Providers {
     }
 
     List<JsonObject> weather(String city) {
-        String code = city.matches("[0-9]{6}") ? city : required(geocode(city,city),"adcode");
-        var data = amap("weather/weatherInfo","city",code,"extensions","all");
+        var data = cached(TravelCache.Kind.WEATHER,()->{
+            String code = city.matches("[0-9]{6}") ? city : required(geocode(city,city),"adcode");
+            return amap("weather/weatherInfo","city",code,"extensions","all");
+        },city);
         List<JsonObject> result = new ArrayList<>();
         for (var forecast : rows(data,"forecasts")) for (var cast : rows(forecast,"casts")) {
             if (str(cast,"date").isEmpty() || str(cast,"dayweather").isEmpty()) continue;

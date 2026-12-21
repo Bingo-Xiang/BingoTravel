@@ -9,6 +9,7 @@ import org.springframework.boot.*;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.web.servlet.config.annotation.*;
 
 @SpringBootApplication
@@ -35,10 +36,28 @@ public class Server {
 
     static ServletWebServerApplicationContext start(Providers api, String host, int port, String... args) {
         var app = new SpringApplication(Server.class);
-        app.addInitializers(ctx -> ctx.getBeanFactory().registerSingleton("providers",api));
-        app.setDefaultProperties(Map.of("server.address",host,"server.port",port,
-                "spring.mvc.converters.preferred-json-mapper","gson",
-                "spring.main.banner-mode","off","spring.application.name","bingo-travel"));
+        app.addInitializers(ctx -> ((GenericApplicationContext)ctx).registerBean("providers",Providers.class,()->api));
+        var settings = new HashMap<String,Object>();
+        settings.put("server.address",host);
+        settings.put("server.port",port);
+        settings.put("spring.mvc.converters.preferred-json-mapper","gson");
+        settings.put("spring.main.banner-mode","off");
+        settings.put("spring.application.name","bingo-travel");
+        settings.put("spring.data.redis.repositories.enabled",false);
+        if (Boolean.parseBoolean(api.setting("REDIS_ENABLED","false"))) {
+            String timeout = api.setting("REDIS_TIMEOUT_MS","350")+"ms";
+            settings.put("spring.data.redis.host",api.setting("REDIS_HOST","127.0.0.1"));
+            settings.put("spring.data.redis.port",api.setting("REDIS_PORT","6379"));
+            settings.put("spring.data.redis.database",api.setting("REDIS_DATABASE","0"));
+            settings.put("spring.data.redis.ssl.enabled",api.setting("REDIS_SSL","false"));
+            settings.put("spring.data.redis.connect-timeout",timeout);
+            settings.put("spring.data.redis.timeout",timeout);
+            for (String key:List.of("username","password")) {
+                String value=api.setting("REDIS_"+key.toUpperCase(Locale.ROOT),"");
+                if (!value.isBlank()) settings.put("spring.data.redis."+key,value);
+            }
+        }
+        app.setDefaultProperties(settings);
         return (ServletWebServerApplicationContext)app.run(args);
     }
 
